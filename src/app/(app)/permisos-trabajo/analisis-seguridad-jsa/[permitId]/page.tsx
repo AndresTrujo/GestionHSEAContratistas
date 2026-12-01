@@ -33,6 +33,12 @@ interface JsaDetailPageProps {
   searchParams: Promise<{ error?: string }>;
 }
 
+/** Explicación que se muestra al intentar firmar una aprobación antes de que se cumplan las firmas previas. */
+const blockedMessages: Record<string, string> = {
+  operational_manager: "Es necesario que todos los participantes y el responsable de la tarea firmen antes.",
+  hsea: "Es necesario que todos los participantes, el responsable de tarea y el responsable de área firmen antes.",
+};
+
 const errorMessages: Record<string, string> = {
   ...signErrorMessages,
   participant_not_you:
@@ -258,6 +264,7 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
                 label={item.label}
                 description={item.help}
                 canSign={permit.status === "submitted"}
+                blockedMessage={blockedMessages[item.key]}
               />
             ))}
           </div>

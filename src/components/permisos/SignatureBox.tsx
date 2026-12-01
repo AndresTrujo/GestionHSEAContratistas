@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { BlockedSignatureNotice } from "@/components/permisos/BlockedSignatureNotice";
 import { SignatureModal } from "@/components/permisos/SignatureModal";
 import type { WorkPermit } from "@/domain/permisos";
 import { is_next_approval_signature } from "@/config/tipos_permiso";
@@ -22,6 +23,8 @@ interface SignatureBoxProps {
   buttonLabel?: string;
   /** Campos extra que se piden dentro del modal al firmar. */
   modalFields?: ReactNode;
+  /** Si se indica, al intentar firmar antes de tiempo se abre un modal con este mensaje. */
+  blockedMessage?: string;
 }
 
 /** Recuadro de firma: muestra la firma registrada o el botón que abre el modal. El estado va en texto y símbolo, no solo en color. */
@@ -35,6 +38,7 @@ export async function SignatureBox({
   action,
   buttonLabel,
   modalFields,
+  blockedMessage,
 }: SignatureBoxProps) {
   const signature = permit.signatures.find((item) => item.key === signatureKey);
   const hasSignature = Boolean(signature);
@@ -99,7 +103,10 @@ export async function SignatureBox({
       ) : !hasSignature && disabled ? (
         <p className="text-neutral-dark">Esta firma no es necesaria para autorizar el permiso.</p>
       ) : !hasSignature && !effectiveCanSign ? (
-        <p className="text-neutral-dark">Aún no se puede firmar.</p>
+        <>
+          <p className={`text-neutral-dark ${blockedMessage ? "mb-2" : ""}`}>Aún no se puede firmar.</p>
+          {blockedMessage && <BlockedSignatureNotice label={label} message={blockedMessage} />}
+        </>
       ) : null}
     </div>
   );
