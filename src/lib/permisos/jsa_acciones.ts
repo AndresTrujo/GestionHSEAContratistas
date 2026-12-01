@@ -20,7 +20,7 @@ import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_year_mx } from "@/lib/data/identidad";
 import { notify_permit_created, notify_permit_signed } from "@/lib/notificaciones/avisos";
-import { can_access_permit, can_edit_permit, can_sign_key, require_permit_actor } from "./actor";
+import { can_access_permit, can_edit_permit, can_remove_jsa_participants, can_sign_key, require_permit_actor } from "./actor";
 import { read_permit_area } from "./area";
 import { find_jsa_certification_issues, type CertificationIssue } from "./certificaciones_jsa";
 import { can_sign_participant, read_jsa_participants, register_jsa_participants, remove_jsa_participants } from "./ejecutantes";
@@ -235,6 +235,8 @@ export async function update_jsa(formData: FormData): Promise<void> {
   // Las posiciones dadas de baja no se reutilizan: sus datos y firmas se conservan como evidencia.
   const previousParticipantPositions = get_jsa_participants(permit, { includeRemoved: true }).map((row) => row.position);
   const activeParticipantPositions = new Set(get_jsa_participants(permit).map((row) => row.position));
+  const requestedRemovals = formData.getAll("removeParticipant").length > 0;
+  if (requestedRemovals && !can_remove_jsa_participants(actor)) redirect(`${detailPath}?error=participant_remove_role`);
   const positionsToRemove = [...new Set(
     formData.getAll("removeParticipant").map((value) => Number(value)).filter((position) => activeParticipantPositions.has(position)),
   )];

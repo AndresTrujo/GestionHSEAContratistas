@@ -41,6 +41,7 @@ const blockedMessages: Record<string, string> = {
 
 const errorMessages: Record<string, string> = {
   ...signErrorMessages,
+  participant_remove_role: "Solo el Supervisor HSEA y el Administrador HSEA pueden eliminar participantes.",
   participant_not_you:
     "Este participante está ligado a otra persona: solo ella (o un usuario de su proveedor, si es colaborador de un contratista) puede firmar por él.",
   signature: "La firma no es válida; dibújala de nuevo.",

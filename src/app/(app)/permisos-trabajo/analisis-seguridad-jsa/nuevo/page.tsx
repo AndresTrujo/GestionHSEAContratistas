@@ -25,7 +25,7 @@ import {
   jsaSlug,
 } from "@/config/jsa";
 import { find_permit_type } from "@/config/tipos_permiso";
-import { can_access_permit, can_edit_permit, require_permit_actor } from "@/lib/permisos/actor";
+import { can_access_permit, can_edit_permit, can_remove_jsa_participants, require_permit_actor } from "@/lib/permisos/actor";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_time_mx, get_today_mx } from "@/lib/data/identidad";
 import { executorErrorMessages, load_executor_options } from "@/lib/permisos/ejecutantes";
@@ -207,6 +207,7 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
         >
           {editingPermit && existingParticipants.length > 0 && (
             <ExistingParticipantsList
+              canRemove={can_remove_jsa_participants(actor)}
               participants={existingParticipants.map((participant) => ({
                 position: participant.position,
                 name: participant.name,
@@ -217,7 +218,7 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
             />
           )}
           <p className="mb-3 text-sm text-neutral-dark">{editingPermit ? "Agrega participantes nuevos o elimina a los actuales; no se modificarán las firmas de quienes ya participaron." : "Personal que participa en el análisis de los riesgos y aspectos ambientales. Cada participante firma después de crear el JSA."}</p>
-          <ParticipantFields options={participantOptions} maxParticipants={jsaMaxParticipants} startPosition={participantOffset} initialProviderId={editingPermit?.providerId ?? null} requireParticipant={!editingPermit} />
+          <ParticipantFields options={participantOptions} maxParticipants={jsaMaxParticipants} startPosition={participantOffset} initialProviderId={editingPermit?.providerId ?? null} requireParticipant={!editingPermit} canRemoveParticipants={can_remove_jsa_participants(actor)} />
         </SectionCard>
 
         <JsaSubmitButton className={`${primaryButtonClass} px-8`} pendingLabel={editingPermit ? "Guardando…" : "Creando…"}>

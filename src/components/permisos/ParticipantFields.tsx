@@ -11,10 +11,12 @@ interface ParticipantFieldsProps {
   startPosition?: number;
   initialProviderId?: string | null;
   requireParticipant?: boolean;
+  /** Solo Supervisor HSEA y Admin HSEA ven el botón para eliminar espacios. */
+  canRemoveParticipants?: boolean;
 }
 
 /** Muestra seis participantes inicialmente y agrega dos espacios al completar todos los visibles. */
-export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true }: ParticipantFieldsProps) {
+export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false }: ParticipantFieldsProps) {
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
   const [providerId, set_provider_id] = useState(initialProvider);
   const [visibleCount, set_visible_count] = useState(Math.min(maxParticipants, 100 - startPosition));
@@ -92,7 +94,7 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
                     <TfsEmployeePicker id={`participante-${position}`} name={`participantEmployee${position}`} required={isRequired} on_value_change={(value) => update_position(position, value)} />
                   )}
                 </div>
-                {removeButton}
+                {canRemoveParticipants && removeButton}
               </div>
             </div>
           );

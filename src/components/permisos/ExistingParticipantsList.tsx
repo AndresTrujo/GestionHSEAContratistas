@@ -13,13 +13,15 @@ interface ExistingParticipant {
 
 interface ExistingParticipantsListProps {
   participants: ExistingParticipant[];
+  /** Solo Supervisor HSEA y Admin HSEA ven y usan el botón de eliminar. */
+  canRemove?: boolean;
 }
 
 /**
  * Participantes ya registrados del JSA. Cada uno puede marcarse para eliminarse al guardar: se envía en
  * `removeParticipant` y el servidor lo da de baja (sus datos y su firma se conservan como evidencia).
  */
-export function ExistingParticipantsList({ participants }: ExistingParticipantsListProps) {
+export function ExistingParticipantsList({ participants, canRemove = false }: ExistingParticipantsListProps) {
   const [marked, set_marked] = useState<Record<number, boolean>>({});
   const remaining = participants.filter((item) => !marked[item.position]).length;
 
@@ -46,7 +48,7 @@ export function ExistingParticipantsList({ participants }: ExistingParticipantsL
                 )}
               </span>
               {isMarked && <input type="hidden" name="removeParticipant" value={participant.position} />}
-              <button
+              {canRemove && <button
                 type="button"
                 onClick={() => toggle(participant.position)}
                 disabled={cannotRemove}
@@ -57,12 +59,12 @@ export function ExistingParticipantsList({ participants }: ExistingParticipantsL
                 }`}
               >
                 {isMarked ? "Deshacer" : "Eliminar"}
-              </button>
+              </button>}
             </li>
           );
         })}
       </ul>
-      <p className="mt-2 text-xs text-neutral-dark">Los cambios se aplican al guardar. Los participantes eliminados dejan de ser requeridos para las aprobaciones.</p>
+      {canRemove && <p className="mt-2 text-xs text-neutral-dark">Los cambios se aplican al guardar. Los participantes eliminados dejan de ser requeridos para las aprobaciones.</p>}
     </div>
   );
 }

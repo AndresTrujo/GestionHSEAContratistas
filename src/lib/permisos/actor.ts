@@ -87,6 +87,12 @@ export async function can_edit_permit(actor: PermitActor, permit: WorkPermit): P
   return user !== null && user.active && user.providerId === Number(actor.providerId) && provider?.status === "ACTIVO";
 }
 
+/** Solo ADMIN_HSEA y SUPERVISOR_HSEA pueden eliminar participantes de un JSA. */
+export function can_remove_jsa_participants(actor: PermitActor): boolean {
+  if (actor.actorType !== "EMPLEADO") return false;
+  return (actor.roleCodes ?? []).some((code) => code === adminRoleCode || code === "SUPERVISOR_HSEA");
+}
+
 /** Solo ADMIN_HSEA, SUPERVISOR_HSEA y SERVICIO_MEDICO pueden evaluar ejecutantes. */
 export function can_manage_executor_medical_evaluation(actor: PermitActor): boolean {
   if (actor.actorType !== "EMPLEADO") return false;
