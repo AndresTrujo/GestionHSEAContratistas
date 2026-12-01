@@ -13,6 +13,7 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
     (first, second) => second.createdAt.localeCompare(first.createdAt),
   );
   const permits = apply_permit_filters(allPermits, filters);
+  const departmentNames = new Map((await get_repositories().organization.list_departments()).map((department) => [department.id, department.name]));
 
   return (
     <PermitListView
@@ -24,9 +25,15 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
       filters={filters}
       permits={permits}
       emptyText="Aún no hay análisis registrados."
+      showClosed={false}
       columns={[
         { header: "Fecha", render: (permit) => String(permit.fields.date) },
         { header: "Trabajo", render: (permit) => String(permit.fields.jobName) },
+        { header: "Solicitante", render: (permit) => String(permit.fields.company ?? "") || "—" },
+        {
+          header: "Depto. del área de trabajo",
+          render: (permit) => (permit.area ? departmentNames.get(permit.area.departmentId) : undefined) ?? "No especificado",
+        },
         { header: "Ubicación", render: (permit) => String(permit.fields.location) },
         {
           header: "Riesgo máximo",

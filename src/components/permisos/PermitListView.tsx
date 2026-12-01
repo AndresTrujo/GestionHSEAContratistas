@@ -26,6 +26,8 @@ interface PermitListViewProps {
   /** Columnas propias del tipo de permiso; el folio y el estado se agregan solos. */
   columns: PermitColumn[];
   emptyText?: string;
+  /** Tarjeta "Cerrados" del resumen; se oculta en tipos de permiso que no tienen estado cerrado (p. ej. JSA). */
+  showClosed?: boolean;
 }
 
 /**
@@ -42,6 +44,7 @@ export function PermitListView({
   permits,
   columns,
   emptyText = "No hay permisos que coincidan con el filtro.",
+  showClosed = true,
 }: PermitListViewProps) {
   const pending = permits.filter((permit) => permit.status === "submitted").length;
   const approved = permits.filter((permit) => permit.status === "approved").length;
@@ -50,7 +53,7 @@ export function PermitListView({
     { label: "Permisos", value: permits.length, accent: "border-t-brand-navy" },
     { label: "Pendientes de firmas", value: pending, accent: "border-t-brand-cyan" },
     { label: "Autorizados", value: approved, accent: "border-t-brand-green" },
-    { label: "Cerrados", value: closed, accent: "border-t-neutral-dark" },
+    ...(showClosed ? [{ label: "Cerrados", value: closed, accent: "border-t-neutral-dark" }] : []),
   ];
 
   return (
@@ -78,7 +81,7 @@ export function PermitListView({
 
       <PermitFilters filters={filters} />
 
-      <ul className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <ul className={`mb-6 grid gap-3 ${showClosed ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
         {summary.map((item) => (
           <li key={item.label} className={`rounded-xl border border-t-4 border-neutral-light bg-white p-4 shadow-sm ${item.accent}`}>
             <span className="block text-3xl font-bold text-brand-navy">{item.value}</span>
