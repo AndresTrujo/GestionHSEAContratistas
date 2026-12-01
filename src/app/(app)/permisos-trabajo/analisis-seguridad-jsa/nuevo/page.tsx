@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { FormAlert } from "@/components/permisos/FormAlert";
 import { JsaAnalysis } from "@/components/permisos/JsaAnalysis";
 import { JsaForm, JsaSubmitButton } from "@/components/permisos/JsaForm";
+import { ExistingParticipantsList } from "@/components/permisos/ExistingParticipantsList";
 import { ParticipantFields } from "@/components/permisos/ParticipantFields";
 import { PermitAreaField } from "@/components/permisos/PermitAreaField";
 import { PermitField } from "@/components/permisos/PermitField";
@@ -14,6 +15,7 @@ import {
   get_level_class,
   get_risk_level,
   get_jsa_participants,
+  get_participant_key,
   jsaChecklists,
   jsaEnvironmental,
   jsaMaxParticipants,
@@ -46,7 +48,8 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
     ? { ...executorOptions, fixedProviderId: Number(editingPermit.providerId) }
     : executorOptions;
   const existingParticipants = editingPermit ? get_jsa_participants(editingPermit) : [];
-  const participantOffset = editingPermit ? Math.max(0, ...existingParticipants.map((item) => item.position)) : 0;
+  // Las posiciones dadas de baja no se reutilizan, así que el desplazamiento las incluye.
+  const participantOffset = editingPermit ? Math.max(0, ...get_jsa_participants(editingPermit, { includeRemoved: true }).map((item) => item.position)) : 0;
   const now = new Date();
   const today = get_today_mx();
   const currentTime = get_time_mx(now);
@@ -203,14 +206,17 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
           description="Personal que participa en el análisis de los riesgos y aspectos ambientales. Cada participante firma después de crear el JSA."
         >
           {editingPermit && existingParticipants.length > 0 && (
-            <div className="mb-4 rounded-xl border border-neutral-light p-4">
-              <p className="mb-2 text-sm font-bold text-brand-navy">Participantes actuales (se conservan sus datos y firmas)</p>
-              <ul className="space-y-1 text-sm">
-                {existingParticipants.map((participant) => <li key={participant.position}>#{participant.position} · {participant.name} · {participant.job} · {participant.company}</li>)}
-              </ul>
-            </div>
+            <ExistingParticipantsList
+              participants={existingParticipants.map((participant) => ({
+                position: participant.position,
+                name: participant.name,
+                job: participant.job,
+                company: participant.company,
+                signed: editingPermit.signatures.some((signature) => signature.key === get_participant_key(participant.position)),
+              }))}
+            />
           )}
-          <p className="mb-3 text-sm text-neutral-dark">{editingPermit ? "Agrega participantes nuevos; no se modificarán las firmas de quienes ya participaron." : "Personal que participa en el análisis de los riesgos y aspectos ambientales. Cada participante firma después de crear el JSA."}</p>
+          <p className="mb-3 text-sm text-neutral-dark">{editingPermit ? "Agrega participantes nuevos o elimina a los actuales; no se modificarán las firmas de quienes ya participaron." : "Personal que participa en el análisis de los riesgos y aspectos ambientales. Cada participante firma después de crear el JSA."}</p>
           <ParticipantFields options={participantOptions} maxParticipants={jsaMaxParticipants} startPosition={participantOffset} initialProviderId={editingPermit?.providerId ?? null} requireParticipant={!editingPermit} />
         </SectionCard>
 

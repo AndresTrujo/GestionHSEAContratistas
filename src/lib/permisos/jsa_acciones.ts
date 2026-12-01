@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import {
   get_jsa_participants,
+  get_participant_removed_key,
   get_participant_key,
   jsaApprovalSignatures,
   jsaChecklists,
@@ -22,7 +23,7 @@ import { notify_permit_created, notify_permit_signed } from "@/lib/notificacione
 import { can_access_permit, can_edit_permit, can_sign_key, require_permit_actor } from "./actor";
 import { read_permit_area } from "./area";
 import { find_jsa_certification_issues, type CertificationIssue } from "./certificaciones_jsa";
-import { can_sign_participant, read_jsa_participants, register_jsa_participants } from "./ejecutantes";
+import { can_sign_participant, read_jsa_participants, register_jsa_participants, remove_jsa_participants } from "./ejecutantes";
 import { sign_step } from "./firma";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
@@ -231,7 +232,12 @@ export async function update_jsa(formData: FormData): Promise<void> {
   fields.environmentalOther = read_text(formData, "environmentalOther");
 
   const previousParticipants = await repositories.participants.list_by_permit(permit.id);
-  const previousParticipantPositions = get_jsa_participants(permit).map((row) => row.position);
+  // Las posiciones dadas de baja no se reutilizan: sus datos y firmas se conservan como evidencia.
+  const previousParticipantPositions = get_jsa_participants(permit, { includeRemoved: true }).map((row) => row.position);
+  const activeParticipantPositions = new Set(get_jsa_participants(permit).map((row) => row.position));
+  const positionsToRemove = [...new Set(
+    formData.getAll("removeParticipant").map((value) => Number(value)).filter((position) => activeParticipantPositions.has(position)),
+  )];
   const lastPreviousPosition = Math.max(0, ...previousParticipantPositions);
   const hasNewParticipantInput = [...formData.entries()].some(([name, value]) => {
     const match = /^(?:participantStaff|participantEmployee|participant)(\d+)(?:Name|Job|Company)?$/.exec(name);
@@ -255,13 +261,17 @@ export async function update_jsa(formData: FormData): Promise<void> {
     return false;
   }));
   if (duplicatesExisting) redirect(`${basePath}/nuevo?editar=${permit.id}&error=participant_invalid`);
+  // Debe quedar al menos un participante vigente después de las bajas y las altas.
+  if (activeParticipantPositions.size - positionsToRemove.length + participants.rows.length < 1) {
+    redirect(`${basePath}/nuevo?editar=${permit.id}&error=participant_required`);
+  }
   const certificationForm = new FormData();
   for (const [name, value] of formData.entries()) {
     if (typeof value === "string") certificationForm.append(name, value);
   }
   if (permit.providerId && !certificationForm.has("providerId")) certificationForm.set("providerId", permit.providerId);
   for (const linked of previousParticipants) {
-    if (linked.role !== "participant" || linked.participant.kind !== "EMPLEADO_PROVEEDOR") continue;
+    if (linked.role !== "participant" || linked.participant.kind !== "EMPLEADO_PROVEEDOR" || positionsToRemove.includes(linked.position)) continue;
     certificationForm.set(`participantStaff${linked.position}`, String(linked.participant.providerEmployeeId));
   }
   certificationForm.set("participantCount", String(Math.max(
@@ -281,10 +291,11 @@ export async function update_jsa(formData: FormData): Promise<void> {
   const participantCount = Math.max(jsaMaxParticipants, ...previousParticipantPositions, ...participants.rows.map((row) => row.position));
   if (participantCount > 100) redirect(failure);
   fields.participantCount = participantCount;
+  const now = new Date().toISOString();
+  for (const position of positionsToRemove) fields[get_participant_removed_key(position)] = now;
 
   const selectedArea = await read_permit_area(formData);
   if (!selectedArea) redirect(failure);
-  const now = new Date().toISOString();
   await repositories.permits.save({
     ...permit,
     providerId: participants.rows.length > 0 ? (participants.providerId ?? permit.providerId) : permit.providerId,
@@ -295,6 +306,8 @@ export async function update_jsa(formData: FormData): Promise<void> {
     updatedAt: now,
     updatedBy: actor.actorId,
   });
+  // Baja lógica en el registro de participantes ligados (queda auditada); la firma ya registrada se conserva.
+  await remove_jsa_participants(permit.id, positionsToRemove, actor);
   await register_jsa_participants(permit.id, participants, actor);
   await repositories.audit.append_event({
     entityType: "permisos_trabajo",
@@ -303,7 +316,11 @@ export async function update_jsa(formData: FormData): Promise<void> {
     actorType: actor.actorType,
     actorId: actor.actorId,
     occurredAt: now,
-    details: { event: "edit_jsa", addedParticipants: participants.rows.map((row) => row.position).join(",") },
+    details: {
+      event: "edit_jsa",
+      addedParticipants: participants.rows.map((row) => row.position).join(","),
+      removedParticipants: positionsToRemove.join(","),
+    },
   });
   revalidatePath(detailPath);
   redirect(detailPath);

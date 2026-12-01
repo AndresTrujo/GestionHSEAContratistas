@@ -61,6 +61,7 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
   const events = await repositories.audit.list_events_by_entity("permisos_trabajo", permit.id);
   const steps = get_jsa_steps(permit);
   const participants = get_jsa_participants(permit);
+  const removedParticipants = get_jsa_participants(permit, { includeRemoved: true }).filter((participant) => participant.removedAt);
   const selectedRisks = get_jsa_selected_risk_ids(permit);
   const selectedChecklists = String(permit.fields.checklists ?? "").split(",");
   const selectedEnvironmental = String(permit.fields.environmental ?? "").split(",");
@@ -249,6 +250,21 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
               />
             ))}
           </div>
+          {removedParticipants.length > 0 && (
+            <div className="mt-4 text-xs text-neutral-dark">
+              <p className="font-bold">Participantes eliminados (se conservan como evidencia)</p>
+              <ul className="mt-1 space-y-1">
+                {removedParticipants.map((participant) => {
+                  const signed = permit.signatures.some((signature) => signature.key === get_participant_key(participant.position));
+                  return (
+                    <li key={participant.position}>
+                      #{participant.position} · {participant.name} · {participant.company} · eliminado el {format_date_time(participant.removedAt ?? "")}{signed ? " · había firmado" : ""}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
         </SectionCard>
       </div>
 
