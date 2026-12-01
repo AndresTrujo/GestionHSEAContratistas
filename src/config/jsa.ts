@@ -1,4 +1,4 @@
-﻿import type { WorkTypeCode } from "@/config/documentos_contratista";
+import type { WorkTypeCode } from "@/config/documentos_contratista";
 import type { WorkPermit } from "@/domain/permisos";
 
 /** Estructura del formato FO-0066 (Análisis de seguridad en el trabajo, JSA). */
@@ -261,14 +261,23 @@ export function get_participant_key(position: number): string {
   return `participant_${position}`;
 }
 
-export function get_jsa_participants(permit: WorkPermit) {
-  const participants: { position: number; name: string; job: string; company: string }[] = [];
+/** Clave del campo que marca la baja lógica de un participante (conserva su nombre, posición y firma como evidencia). */
+export function get_participant_removed_key(position: number): string {
+  return `participantRemovedAt_${position}`;
+}
+
+/** Participantes del JSA. Por omisión solo los vigentes; con `includeRemoved` también los dados de baja. */
+export function get_jsa_participants(permit: WorkPermit, options?: { includeRemoved?: boolean }) {
+  const participants: { position: number; name: string; job: string; company: string; removedAt: string | null }[] = [];
   const count = Number(permit.fields.participantCount ?? jsaMaxParticipants);
   for (let position = 1; position <= Math.min(count, 100); position += 1) {
     const name = permit.fields[`participant${position}Name`];
-    if (typeof name === "string" && name) {
+    const removedAt = permit.fields[get_participant_removed_key(position)];
+    const isRemoved = typeof removedAt === "string" && Boolean(removedAt);
+    if (typeof name === "string" && name && (options?.includeRemoved || !isRemoved)) {
       participants.push({
         position,
+        removedAt: isRemoved ? removedAt : null,
         name,
         job: String(permit.fields[`participant${position}Job`] ?? ""),
         company: String(permit.fields[`participant${position}Company`] ?? ""),

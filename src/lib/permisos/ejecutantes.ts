@@ -34,6 +34,7 @@ export interface TfsEmployeeOption {
 
 /** Códigos de error (`?error=`) de la selección de ejecutantes y de participantes. */
 export const executorErrorMessages: Record<string, string> = {
+  participant_required: "El JSA debe conservar al menos un participante.",
   participant_provider: "El proveedor elegido no existe o no está activo.",
   participant_invalid: "Alguno de los participantes ligados no es un colaborador activo de ese proveedor (o está repetido).",
   participant_not_green: "Solo pueden participar colaboradores con semáforo VERDE (documentos aprobados y vigentes).",
@@ -367,6 +368,17 @@ export async function register_jsa_participants(
       { permitId, role: "participant", position: row.position, participant: row.link },
       to_actor_identity(actor),
     );
+  }
+}
+
+/** Da de baja (con auditoría) a los participantes ligados del JSA en las posiciones indicadas. */
+export async function remove_jsa_participants(permitId: string, positions: number[], actor: PermitActor): Promise<void> {
+  if (positions.length === 0) return;
+  const { participants: repository } = get_repositories();
+  for (const linked of await repository.list_by_permit(permitId)) {
+    if (linked.role === "participant" && positions.includes(linked.position)) {
+      await repository.remove_participant(linked.id, to_actor_identity(actor));
+    }
   }
 }
 
