@@ -67,6 +67,8 @@ function equals_nullable_int(column: string, placeholder: string): string {
 /** Vigencia del caché de roles en memoria (por proceso). */
 const rolesCacheTtlMs = 60_000;
 let rolesCache: { roles: Role[]; expiresAt: number } | null = null;
+/** Departamentos (todos): la app no los crea ni edita, solo cambian con una carga de datos. */
+let departmentsCache: { departments: Department[]; expiresAt: number } | null = null;
 
 type OrganizationRepositories = Pick<
   DataRepositories,
@@ -741,11 +743,16 @@ export function create_organization_repositories_azure(): OrganizationRepositori
         return rows.map(map_line);
       },
       async list_departments(commandLineId) {
-        const { rows } = await get_db().query<DepartmentRow>(
-          `SELECT * FROM departamentos WHERE (CAST($1 AS int) IS NULL OR linea_mando_id = CAST($1 AS int)) ORDER BY id`,
-          [commandLineId ?? null],
-        );
-        return rows.map(map_department);
+        // Se guarda la lista completa en memoria (varias pantallas la piden en cada petición) y se filtra aquí.
+        const now = Date.now();
+        if (!departmentsCache || departmentsCache.expiresAt <= now) {
+          const { rows } = await get_db().query<DepartmentRow>(`SELECT * FROM departamentos ORDER BY id`);
+          departmentsCache = { departments: rows.map(map_department), expiresAt: now + rolesCacheTtlMs };
+        }
+        const { departments } = departmentsCache;
+        return commandLineId === undefined
+          ? [...departments]
+          : departments.filter((department) => department.commandLineId === commandLineId);
       },
       async list_subdepartments(departmentId) {
         const { rows } = await get_db().query<SubdepartmentRow>(
