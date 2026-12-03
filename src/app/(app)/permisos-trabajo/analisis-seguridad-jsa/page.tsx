@@ -9,11 +9,16 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
   const filters = parse_permit_filters(await searchParams);
   const permitType = find_permit_type(jsaSlug);
   const actor = await require_permit_actor();
-  const allPermits = filter_permits_for_actor(actor, await get_repositories().permits.list_by_type(jsaSlug)).sort(
-    (first, second) => second.createdAt.localeCompare(first.createdAt),
+  const repositories = get_repositories();
+  const [typePermits, departments] = await Promise.all([
+    repositories.permits.list_by_type(jsaSlug),
+    repositories.organization.list_departments(),
+  ]);
+  const allPermits = filter_permits_for_actor(actor, typePermits).sort((first, second) =>
+    second.createdAt.localeCompare(first.createdAt),
   );
   const permits = apply_permit_filters(allPermits, filters);
-  const departmentNames = new Map((await get_repositories().organization.list_departments()).map((department) => [department.id, department.name]));
+  const departmentNames = new Map(departments.map((department) => [department.id, department.name]));
 
   return (
     <PermitListView
