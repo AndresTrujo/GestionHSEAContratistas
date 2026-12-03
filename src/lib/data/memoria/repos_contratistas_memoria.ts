@@ -682,6 +682,10 @@ export function create_contractor_repositories(
       async get_employee(employeeId) {
         return store.employees.find((e) => e.id === employeeId) ?? null;
       },
+      async get_employees_by_ids(employeeIds) {
+        const wanted = new Set(employeeIds);
+        return store.employees.filter((e) => wanted.has(e.id));
+      },
       async add_employee(providerId, input, actor) {
         await authorize_provider(actor, providerId);
         return create_employee_record(providerId, input, actor);

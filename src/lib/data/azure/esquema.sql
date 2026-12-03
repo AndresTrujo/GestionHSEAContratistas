@@ -685,6 +685,7 @@ CREATE TABLE dbo.registros_ingreso (
       OR (salida_en IS NOT NULL AND salida_registrada_por IS NOT NULL))
 );
 CREATE INDEX idx_ingresos_empleado ON dbo.registros_ingreso(empleado_proveedor_id, ingreso_en DESC);
+CREATE INDEX idx_ingresos_fecha ON dbo.registros_ingreso(ingreso_en DESC);
 -- un colaborador no puede tener dos ingresos abiertos a la vez (también ante concurrencia)
 CREATE UNIQUE INDEX uq_ingreso_abierto ON dbo.registros_ingreso(empleado_proveedor_id)
   WHERE salida_en IS NULL AND resultado = N'PERMITIDO';
@@ -829,6 +830,8 @@ CREATE TABLE dbo.eventos_auditoria (
 );
 CREATE INDEX idx_auditoria_entidad ON dbo.eventos_auditoria(entidad, entidad_id);
 CREATE INDEX idx_auditoria_actor ON dbo.eventos_auditoria(actor_tipo, actor_id, ocurrido_en DESC);
+CREATE INDEX idx_auditoria_accion ON dbo.eventos_auditoria(accion, ocurrido_en DESC);
+CREATE INDEX idx_auditoria_fecha ON dbo.eventos_auditoria(ocurrido_en DESC);
 
 -- Registro técnico del servidor (errores, avisos); aparte de la auditoría de personas. Solo se agrega.
 CREATE TABLE dbo.registro_servidor (

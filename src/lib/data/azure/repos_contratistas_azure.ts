@@ -1100,6 +1100,15 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
       async get_employee(employeeId) {
         return find_employee_db(get_db(), employeeId);
       },
+      async get_employees_by_ids(employeeIds) {
+        if (employeeIds.length === 0) return [];
+        // Los ids viajan como arreglo JSON (OPENJSON) para no toparse con el límite de 2100 parámetros.
+        const { rows } = await get_db().query<EmployeeRow>(
+          `${employeeSelect} WHERE ep.id IN (SELECT CAST(value AS int) FROM OPENJSON($1))`,
+          [JSON.stringify([...new Set(employeeIds)])],
+        );
+        return rows.map(map_employee);
+      },
       async add_employee(providerId, input, actor) {
         return with_transaction(async (db) => {
           await authorize_provider_db(db, actor, providerId);
@@ -1800,10 +1809,11 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
           `SELECT TOP ($4) r.* FROM registros_ingreso r
              JOIN empleados_proveedor ep ON ep.id = r.empleado_proveedor_id
             WHERE (CAST($1 AS int) IS NULL OR ep.proveedor_id = $1)
+              -- Día local de México como rango sobre la columna (usa el índice por ingreso_en; antes se convertía cada fila).
               AND (CAST($2 AS date) IS NULL
-                   OR CAST(r.ingreso_en AT TIME ZONE 'Central Standard Time (Mexico)' AS date) >= CAST($2 AS date))
+                   OR r.ingreso_en >= (CAST(CAST($2 AS date) AS datetime2) AT TIME ZONE 'Central Standard Time (Mexico)'))
               AND (CAST($3 AS date) IS NULL
-                   OR CAST(r.ingreso_en AT TIME ZONE 'Central Standard Time (Mexico)' AS date) <= CAST($3 AS date))
+                   OR r.ingreso_en < (DATEADD(day, 1, CAST(CAST($3 AS date) AS datetime2)) AT TIME ZONE 'Central Standard Time (Mexico)'))
             ORDER BY r.ingreso_en DESC`,
           [options?.providerId ?? null, options?.from ?? null, options?.to ?? null, options?.limit ?? 1000],
         );

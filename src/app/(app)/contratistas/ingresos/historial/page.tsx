@@ -47,34 +47,38 @@ export default async function EntryHistoryPage({ searchParams }: HistoryPageProp
   const period: HoursPeriod = read_param(params, "periodo") === "mes" ? "mes" : "semana";
 
   const repositories = get_repositories();
-  const providers = await repositories.providers.list_providers();
   const providerId = Number.isSafeInteger(providerParam) && providerParam > 0 ? providerParam : undefined;
 
-  const entries = await repositories.entries.list_history({
-    providerId,
-    from: from || undefined,
-    to: to || undefined,
-    limit: maxEntries,
-  });
+  // Independientes entre sí: en paralelo para no sumar ida y vuelta a la BD.
+  const [providers, entries] = await Promise.all([
+    repositories.providers.list_providers(),
+    repositories.entries.list_history({
+      providerId,
+      from: from || undefined,
+      to: to || undefined,
+      limit: maxEntries,
+    }),
+  ]);
 
-  // Colaborador (nombre y empresa) de cada registro, consultados en paralelo.
+  // Colaborador (nombre y empresa) de cada registro, en una sola consulta (antes era una por colaborador).
   const providerNames = new Map(providers.map((provider) => [provider.id, provider.name]));
   const employeeIds = [...new Set(entries.map((entry) => entry.providerEmployeeId))];
-  const employeeEntries = await Promise.all(
-    employeeIds.map(async (employeeId) => {
-      const employee = await repositories.providerEmployees.get_employee(employeeId);
-      return [
-        employeeId,
-        {
-          name: employee
-            ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
-            : `Colaborador ${employeeId}`,
-          company: employee ? (providerNames.get(employee.providerId) ?? `Proveedor ${employee.providerId}`) : "—",
-          providerId: employee?.providerId ?? 0,
-        },
-      ] as const;
-    }),
+  const employeesById = new Map(
+    (await repositories.providerEmployees.get_employees_by_ids(employeeIds)).map((employee) => [employee.id, employee]),
   );
+  const employeeEntries = employeeIds.map((employeeId) => {
+    const employee = employeesById.get(employeeId);
+    return [
+      employeeId,
+      {
+        name: employee
+          ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
+          : `Colaborador ${employeeId}`,
+        company: employee ? (providerNames.get(employee.providerId) ?? `Proveedor ${employee.providerId}`) : "—",
+        providerId: employee?.providerId ?? 0,
+      },
+    ] as const;
+  });
   const employeeInfo = new Map<number, { name: string; company: string; providerId: number }>(employeeEntries);
   const get_name = (employeeId: number) => employeeInfo.get(employeeId)?.name ?? "";
 

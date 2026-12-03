@@ -193,6 +193,8 @@ export interface ProviderEmployeeRepository {
     options?: { includeInactive?: boolean },
   ): Promise<ProviderEmployee[]>;
   get_employee(employeeId: number): Promise<ProviderEmployee | null>;
+  /** Varios colaboradores en una sola consulta (evita una ida y vuelta a la BD por colaborador). */
+  get_employees_by_ids(employeeIds: number[]): Promise<ProviderEmployee[]>;
   add_employee(
     providerId: number,
     input: NewProviderEmployeeInput,
