@@ -6,6 +6,7 @@ import { find_permit_type, is_next_approval_signature } from "@/config/tipos_per
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import type { PermitActor } from "./actor";
+import { is_provider_only_signature } from "./firma_proveedor";
 
 export type SignStepResult =
   | { ok: true; signature: PermitSignature }
@@ -57,6 +58,11 @@ export async function sign_step(
   // La autorización solo puede avanzar de responsable de ejecución a responsable del área y después a HSE.
   if (!is_next_approval_signature(permit, key)) {
     return { ok: false, errorCode: "order" };
+  }
+
+  // Si lo solicitó un proveedor, el responsable de la tarea solo lo firma un colaborador de ese proveedor.
+  if (actor.actorType === "EMPLEADO" && is_provider_only_signature(permit, key)) {
+    return { ok: false, errorCode: "firma_SOLO_COLABORADOR_PROVEEDOR" };
   }
 
   if (!is_signer_role(permit, key)) {

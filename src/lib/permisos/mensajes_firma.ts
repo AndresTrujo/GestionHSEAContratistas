@@ -13,4 +13,6 @@ export const signErrorMessages: Record<string, string> = {
   firma_NO_ES_HSEA: "Solo el personal del departamento HSEA puede firmar las verificaciones.",
   firma_CUENTA_SIN_COLABORADOR:
     "Tu cuenta no está ligada a un colaborador, y este rol lo firma un colaborador con semáforo verde. Pide a HSEA que la ligue.",
+  firma_SOLO_COLABORADOR_PROVEEDOR:
+    "Este permiso lo solicitó un proveedor: solo un colaborador del proveedor tiene permitido firmar como responsable de la tarea.",
 };
