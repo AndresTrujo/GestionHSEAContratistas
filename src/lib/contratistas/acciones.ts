@@ -190,6 +190,25 @@ export async function deactivate_provider_employee_action(_previous: ActionState
   });
 }
 
+/** Revierte la baja de un colaborador. Solo empleados TFS con `contratistas:gestionar` (el repositorio lo valida de nuevo). */
+export async function reactivate_provider_employee_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
+  const providerId = read_id(formData, "providerId");
+  const employeeId = read_id(formData, "employeeId");
+  return run_action(
+    [`/contratistas/${providerId}/personal`, `/contratistas/${providerId}/personal/${employeeId}/documentos`],
+    async (session, actor) => {
+      if (session.kind !== "EMPLEADO" || !session.permissions.includes("contratistas:gestionar")) {
+        throw new AccessDeniedError("ser empleado TFS con permiso para gestionar contratistas");
+      }
+      const employee = await get_repositories().providerEmployees.get_employee(employeeId);
+      // El colaborador debe pertenecer al proveedor de la ficha (las rutas a revalidar salen de él).
+      if (!employee || employee.providerId !== providerId) throw new ValidationError("Solicitud inválida");
+      await get_repositories().providerEmployees.reactivate_employee(employeeId, read_text(formData, "reason"), actor);
+      return "Colaborador reactivado.";
+    },
+  );
+}
+
 /**
  * Sube la fotografía del colaborador (pantalla de acceso a planta); la anterior se conserva en el historial.
  * Además del administrador del proveedor y del personal TFS, el propio colaborador puede subir la suya.

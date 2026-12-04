@@ -682,6 +682,10 @@ export function create_contractor_repositories(
       async get_employee(employeeId) {
         return store.employees.find((e) => e.id === employeeId) ?? null;
       },
+      async get_employees_by_ids(employeeIds) {
+        const wanted = new Set(employeeIds);
+        return store.employees.filter((e) => wanted.has(e.id));
+      },
       async add_employee(providerId, input, actor) {
         await authorize_provider(actor, providerId);
         return create_employee_record(providerId, input, actor);
@@ -712,6 +716,24 @@ export function create_contractor_repositories(
         employee.updatedBy = get_signer_actor_id(actor);
         await append_audit(to_audit_actor(actor), "actualizar", "empleados_proveedor", String(employee.id), {
           event: "deactivate",
+          reason: motive,
+        });
+        return employee;
+      },
+      async reactivate_employee(employeeId, reason, actor) {
+        // Solo personal TFS: el proveedor da de baja, pero revertirla es decisión de HSEA.
+        if (actor.kind !== "EMPLEADO") throw new AccessDeniedError("ser empleado TFS con permiso para gestionar contratistas");
+        const employee = get_employee_or_throw(employeeId);
+        await authorize_provider(actor, employee.providerId);
+        const motive = require_text(reason, "El motivo");
+        if (employee.active) throw new ValidationError("El colaborador ya está activo");
+
+        employee.active = true;
+        employee.terminationDate = null;
+        employee.updatedAt = new Date().toISOString();
+        employee.updatedBy = get_signer_actor_id(actor);
+        await append_audit(to_audit_actor(actor), "actualizar", "empleados_proveedor", String(employee.id), {
+          event: "reactivate",
           reason: motive,
         });
         return employee;

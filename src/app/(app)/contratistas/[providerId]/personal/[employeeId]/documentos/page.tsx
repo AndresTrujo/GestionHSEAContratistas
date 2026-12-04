@@ -11,6 +11,7 @@ import type { RequirementStatus } from "@/domain/contratistas";
 import {
   deactivate_provider_employee_action,
   delete_employee_photo_action,
+  reactivate_provider_employee_action,
   set_work_types_action,
   upload_employee_photo_action,
 } from "@/lib/contratistas/acciones";
@@ -92,6 +93,8 @@ export default async function EmployeeDocumentsPage({ params }: EmployeeDocument
   const photo = await repositories.providerEmployees.get_current_photo(employeeId);
   const canGenerateAccess = semaphore?.semaphore === "VERDE" && photo !== null;
   const canManage = can_manage_provider(session, providerId);
+  // Revertir una baja es solo de HSEA (empleado TFS con `contratistas:gestionar`), no del proveedor.
+  const canReactivate = session.kind === "EMPLEADO" && session.permissions.includes("contratistas:gestionar");
   // El propio colaborador (cuenta de proveedor no administradora vinculada a su registro) puede subir su foto.
   const isOwnRecord = session.kind === "USUARIO_PROVEEDOR" && session.providerEmployeeId === employeeId;
   const pagePath = `/contratistas/${providerId}/personal/${employeeId}/documentos`;
@@ -255,6 +258,19 @@ export default async function EmployeeDocumentsPage({ params }: EmployeeDocument
             )}
           </aside>
         </div>
+      )}
+
+      {!employee.active && canReactivate && (
+        <DisclosureCard
+          title="Reactivar"
+          description={`Revierte la baja${employee.terminationDate ? ` del ${employee.terminationDate}` : ""} (p. ej. si se hizo por error). Sus documentos, fotografía y trabajos se conservan.`}
+        >
+          <AdminForm action={reactivate_provider_employee_action} submitLabel="Reactivar colaborador">
+            <input type="hidden" name="providerId" value={providerId} />
+            <input type="hidden" name="employeeId" value={employeeId} />
+            <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+          </AdminForm>
+        </DisclosureCard>
       )}
     </>
   );
