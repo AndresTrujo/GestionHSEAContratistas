@@ -1151,6 +1151,31 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
           return await get_employee_or_throw(db, employeeId);
         });
       },
+      async reactivate_employee(employeeId, reason, actor) {
+        // Solo personal TFS: el proveedor da de baja, pero revertirla es decisión de HSEA.
+        if (actor.kind !== "EMPLEADO") throw new AccessDeniedError("ser empleado TFS con permiso para gestionar contratistas");
+        return with_transaction(async (db) => {
+          const employee = await get_employee_or_throw(db, employeeId);
+          await authorize_provider_db(db, actor, employee.providerId);
+          const motive = require_text(reason, "El motivo");
+          if (employee.active) throw new ValidationError("El colaborador ya está activo");
+
+          // fecha_baja vuelve a NULL: la tabla exige CHECK (fecha_baja IS NULL OR activo = 0).
+          // Sin OUTPUT: empleados_proveedor tiene triggers (error 334); la condición activo = 0 evita una doble reactivación.
+          const updated = await db.query(
+            `UPDATE empleados_proveedor
+                SET activo = 1, fecha_baja = NULL, actualizado_en = SYSDATETIMEOFFSET(), actualizado_por = $2
+              WHERE id = $1 AND activo = 0`,
+            [employeeId, get_signer_actor_id(actor)],
+          );
+          if (updated.rowCount === 0) throw new ValidationError("El colaborador ya está activo");
+          await append_audit_db(db, to_audit_actor(actor), "actualizar", "empleados_proveedor", String(employeeId), {
+            event: "reactivate",
+            reason: motive,
+          });
+          return await get_employee_or_throw(db, employeeId);
+        });
+      },
       async set_work_types(employeeId, workTypes, actor) {
         const desired = validate_work_types(workTypes);
         return with_transaction(async (db) => {
