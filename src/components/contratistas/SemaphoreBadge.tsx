@@ -26,3 +26,16 @@ export function SemaphoreBadge({ semaphore }: { semaphore: Semaphore | null }) {
     </span>
   );
 }
+
+/** Colaborador o equipo dado de baja: mismo formato que el semáforo, en rojo. */
+export function InactiveBadge() {
+  return (
+    <span
+      title="Dado de baja: no puede entrar a planta."
+      className="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-800 ring-1 ring-inset ring-red-300"
+    >
+      <span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-600" />
+      Inactivo
+    </span>
+  );
+}

@@ -11,7 +11,7 @@ import {
   thClass,
 } from "@/components/administracion/estilos";
 import { DocumentPanel, type DocumentHistory } from "@/components/contratistas/DocumentPanel";
-import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
+import { InactiveBadge, SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -128,6 +128,11 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
       (semaphoreFilter === null || row.semaphore === semaphoreFilter) &&
       (term === "" || normalize(`${row.name} ${row.member.jobTitle}`).includes(term)),
   );
+  // Agrupados por estado: primero los activos y, en la vista de bajas, los inactivos aparte.
+  const groups = [
+    { key: "activos", title: "Activos", rows: visibleRows.filter((row) => row.member.active) },
+    { key: "inactivos", title: "Inactivos", rows: visibleRows.filter((row) => !row.member.active) },
+  ].filter((group) => group.rows.length > 0);
 
   const basePath = `/contratistas/${providerId}/personal`;
   function build_href(filter: Semaphore | null, inactive: boolean = showInactive): string {
@@ -257,82 +262,90 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
           </p>
         ) : (
           <>
-            {/* Celulares: una tarjeta por colaborador. */}
-            <ul className="space-y-3 md:hidden">
-              {visibleRows.map(({ member, name, semaphore, pending }) => (
-                <li key={member.id} className="rounded-xl border border-neutral-light bg-white p-4 shadow-sm">
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="font-bold">{name}</p>
-                      <p className="text-sm text-neutral-dark">{member.jobTitle}</p>
-                    </div>
-                    <SemaphoreBadge semaphore={semaphore} />
-                  </div>
-                  <p className="mb-3 text-xs text-neutral-dark">
-                    {pending === null ? "Dado de baja" : pending === 0 ? "Documentación al corriente" : `${pending} pendiente${pending === 1 ? "" : "s"}`}
-                    {member.workTypes.length > 0 && ` · ${member.workTypes.map((code) => workTypes.find((type) => type.code === code)?.label ?? code).join(", ")}`}
-                  </p>
-                  <Link href={`${basePath}/${member.id}/documentos`} className={`${secondaryButtonClass} w-full`}>
-                    Abrir ficha
-                  </Link>
-                </li>
-              ))}
-            </ul>
-
-            {/* Pantallas medianas y grandes: tabla. */}
-            <div className="hidden overflow-x-auto rounded-xl border border-neutral-light bg-white shadow-sm md:block">
-              <table className={tableClass}>
-                <caption className="sr-only">Personal del proveedor con su semáforo y documentos pendientes</caption>
-                <thead>
-                  <tr>
-                    <th scope="col" className={thClass}>Colaborador</th>
-                    <th scope="col" className={thClass}>Trabajos específicos</th>
-                    <th scope="col" className={thClass}>Semáforo</th>
-                    <th scope="col" className={thClass}>Documentos</th>
-                    <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {visibleRows.map(({ member, name, semaphore, pending }) => (
-                    <tr key={member.id} className="hover:bg-neutral-light/10">
-                      <td className={tdClass}>
-                        <span className="font-bold">{name}</span>
-                        {!member.active && <span className="ml-2 text-xs text-red-700">(baja)</span>}
-                        <span className="block text-xs text-neutral-dark">{member.jobTitle}</span>
-                      </td>
-                      <td className={tdClass}>
-                        {member.workTypes.length === 0 ? (
-                          <span className="text-neutral-dark">—</span>
-                        ) : (
-                          <span className="flex flex-wrap gap-1">
-                            {member.workTypes.map((code) => (
-                              <span key={code} className="rounded-full bg-neutral-light/40 px-2 py-0.5 text-xs">
-                                {workTypes.find((type) => type.code === code)?.label ?? code}
-                              </span>
-                            ))}
-                          </span>
-                        )}
-                      </td>
-                      <td className={tdClass}><SemaphoreBadge semaphore={semaphore} /></td>
-                      <td className={tdClass}>
-                        {pending === null ? (
-                          "—"
-                        ) : pending === 0 ? (
-                          <span className="text-brand-green font-bold">Al corriente</span>
-                        ) : (
-                          <span>{pending} pendiente{pending === 1 ? "" : "s"}</span>
-                        )}
-                      </td>
-                      <td className={`${tdClass} text-right`}>
-                        <Link href={`${basePath}/${member.id}/documentos`} className={secondaryButtonClass}>
-                          Abrir ficha
-                        </Link>
-                      </td>
-                    </tr>
+            {groups.map((group) => (
+              <div key={group.key} className="mb-6 last:mb-0">
+                {showInactive && (
+                  <h3 className="mb-3 text-lg uppercase">
+                    {group.title} <span className="text-base text-neutral-dark">({group.rows.length})</span>
+                  </h3>
+                )}
+                {/* Celulares: una tarjeta por colaborador. */}
+                <ul className="space-y-3 md:hidden">
+                  {group.rows.map(({ member, name, semaphore, pending }) => (
+                    <li key={member.id} className="rounded-xl border border-neutral-light bg-white p-4 shadow-sm">
+                      <div className="mb-2 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-bold">{name}</p>
+                          <p className="text-sm text-neutral-dark">{member.jobTitle}</p>
+                        </div>
+                        {member.active ? <SemaphoreBadge semaphore={semaphore} /> : <InactiveBadge />}
+                      </div>
+                      <p className="mb-3 text-xs text-neutral-dark">
+                        {pending === null ? "Dado de baja" : pending === 0 ? "Documentación al corriente" : `${pending} pendiente${pending === 1 ? "" : "s"}`}
+                        {member.workTypes.length > 0 && ` · ${member.workTypes.map((code) => workTypes.find((type) => type.code === code)?.label ?? code).join(", ")}`}
+                      </p>
+                      <Link href={`${basePath}/${member.id}/documentos`} className={`${secondaryButtonClass} w-full`}>
+                        Abrir ficha
+                      </Link>
+                    </li>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                </ul>
+
+                {/* Pantallas medianas y grandes: tabla. */}
+                <div className="hidden overflow-x-auto rounded-xl border border-neutral-light bg-white shadow-sm md:block">
+                  <table className={tableClass}>
+                    <caption className="sr-only">{`Personal ${group.title.toLowerCase()} del proveedor con su semáforo y documentos pendientes`}</caption>
+                    <thead>
+                      <tr>
+                        <th scope="col" className={thClass}>Colaborador</th>
+                        <th scope="col" className={thClass}>Trabajos específicos</th>
+                        <th scope="col" className={thClass}>Semáforo</th>
+                        <th scope="col" className={thClass}>Documentos</th>
+                        <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {group.rows.map(({ member, name, semaphore, pending }) => (
+                        <tr key={member.id} className="hover:bg-neutral-light/10">
+                          <td className={tdClass}>
+                            <span className="font-bold">{name}</span>
+                            <span className="block text-xs text-neutral-dark">{member.jobTitle}</span>
+                          </td>
+                          <td className={tdClass}>
+                            {member.workTypes.length === 0 ? (
+                              <span className="text-neutral-dark">—</span>
+                            ) : (
+                              <span className="flex flex-wrap gap-1">
+                                {member.workTypes.map((code) => (
+                                  <span key={code} className="rounded-full bg-neutral-light/40 px-2 py-0.5 text-xs">
+                                    {workTypes.find((type) => type.code === code)?.label ?? code}
+                                  </span>
+                                ))}
+                              </span>
+                            )}
+                          </td>
+                          <td className={tdClass}>{member.active ? <SemaphoreBadge semaphore={semaphore} /> : <InactiveBadge />}</td>
+                          <td className={tdClass}>
+                            {pending === null ? (
+                              "—"
+                            ) : pending === 0 ? (
+                              <span className="text-brand-green font-bold">Al corriente</span>
+                            ) : (
+                              <span>{pending} pendiente{pending === 1 ? "" : "s"}</span>
+                            )}
+                          </td>
+                          <td className={`${tdClass} text-right`}>
+                            <Link href={`${basePath}/${member.id}/documentos`} className={secondaryButtonClass}>
+                              Abrir ficha
+                            </Link>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            ))}
           </>
         )}
       </section>
