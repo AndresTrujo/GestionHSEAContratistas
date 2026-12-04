@@ -211,6 +211,15 @@ export interface ProviderEmployeeRepository {
     reason: string,
     actor: ActorIdentity,
   ): Promise<ProviderEmployee>;
+  /**
+   * Revierte una baja (p. ej. hecha por error): vuelve a activarlo y limpia su fecha de baja. Exige motivo y ser
+   * empleado TFS con `contratistas:gestionar`; el proveedor no puede reactivar.
+   */
+  reactivate_employee(
+    employeeId: number,
+    reason: string,
+    actor: ActorIdentity,
+  ): Promise<ProviderEmployee>;
   /** Fija los trabajos específicos que realizará (cada uno exige su DC-3). */
   set_work_types(
     employeeId: number,

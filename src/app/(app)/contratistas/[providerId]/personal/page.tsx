@@ -60,19 +60,21 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   const search = read_param(query, "q");
   const rawFilter = read_param(query, "semaforo");
   const semaphoreFilter = semaphoreFilters.find((item) => item === rawFilter) ?? null;
+  // Los dados de baja solo los consulta el personal TFS (p. ej. para revertir una baja hecha por error).
+  const showInactive = session.kind === "EMPLEADO" && read_param(query, "bajas") === "1";
 
   const repositories = get_repositories();
   const provider = await repositories.providers.get_provider(providerId);
   if (!provider) notFound();
 
   const [allStaff, semaphores, hiddenEmployeeIds] = await Promise.all([
-    repositories.providerEmployees.list_employees(providerId),
+    repositories.providerEmployees.list_employees(providerId, { includeInactive: showInactive }),
     repositories.providerEmployees.list_semaphores(providerId),
     repositories.providerUsers.list_employee_ids_with_inactive_account(providerId),
   ]);
-  // Quien tiene su cuenta eliminada (inactiva) deja de aparecer en el listado de personal.
+  // Quien tiene su cuenta eliminada (inactiva) deja de aparecer en el listado de personal (salvo en la vista de bajas).
   const hiddenIds = new Set(hiddenEmployeeIds);
-  const staff = allStaff.filter((member) => !hiddenIds.has(member.id));
+  const staff = allStaff.filter((member) => !hiddenIds.has(member.id) || (showInactive && !member.active));
   const semaphoreByEmployee = new Map(
     semaphores.flatMap((item) => (item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item] as const] : [])),
   );
@@ -113,8 +115,9 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
       pending: member.active ? (state?.requirements.filter((item) => item.status !== "APROBADO").length ?? 0) : null,
     };
   });
+  // Los dados de baja no tienen semáforo ni cuentan en los totales.
   const counts: Record<"TODOS" | Semaphore, number> = {
-    TODOS: rows.length,
+    TODOS: rows.filter((row) => row.member.active).length,
     VERDE: rows.filter((row) => row.semaphore === "VERDE").length,
     AMARILLO: rows.filter((row) => row.semaphore === "AMARILLO").length,
     ROJO: rows.filter((row) => row.semaphore === "ROJO").length,
@@ -127,10 +130,11 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   );
 
   const basePath = `/contratistas/${providerId}/personal`;
-  function build_href(filter: Semaphore | null): string {
+  function build_href(filter: Semaphore | null, inactive: boolean = showInactive): string {
     const urlParams = new URLSearchParams();
     if (filter) urlParams.set("semaforo", filter);
     if (search) urlParams.set("q", search);
+    if (inactive) urlParams.set("bajas", "1");
     const text = urlParams.toString();
     return text ? `${basePath}?${text}` : basePath;
   }
@@ -226,12 +230,21 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
 
         <form method="get" action={basePath} className="mb-4 flex flex-wrap items-end gap-3">
           {semaphoreFilter && <input type="hidden" name="semaforo" value={semaphoreFilter} />}
+          {showInactive && <input type="hidden" name="bajas" value="1" />}
           <div className="min-w-64 flex-1">
             <label htmlFor="buscar" className={labelClass}>Buscar colaborador</label>
             <input id="buscar" name="q" type="search" defaultValue={search} placeholder="Nombre o puesto" className={inputClass} />
           </div>
           <button type="submit" className={secondaryButtonClass}>Buscar</button>
-          {(search || semaphoreFilter) && (
+          {session.kind === "EMPLEADO" && (
+            <Link
+              href={build_href(semaphoreFilter, !showInactive)}
+              className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline sm:min-h-10"
+            >
+              {showInactive ? "Ocultar dados de baja" : "Ver dados de baja"}
+            </Link>
+          )}
+          {(search || semaphoreFilter || showInactive) && (
             <Link href={basePath} className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline sm:min-h-10">
               Quitar filtros
             </Link>
