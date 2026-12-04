@@ -1,3 +1,10 @@
+import {
+  ClientSecretCredential,
+  DefaultAzureCredential,
+  type AccessToken,
+  type GetTokenOptions,
+  type TokenCredential,
+} from "@azure/identity";
 import sql, { type ConnectionPool, type config as SqlConfig, type IRecordSet } from "mssql";
 
 /**
@@ -13,6 +20,43 @@ export interface Queryable {
 const slowQueryMs = Number(process.env.DATABASE_SLOW_QUERY_MS ?? 3000);
 
 const globalPool =globalThis as typeof globalThis & { azurePool?: Promise<ConnectionPool> };
+
+/** El token de Entra ID se renueva este tiempo antes de que venza, para no usarlo a punto de expirar. */
+const tokenRefreshMarginMs = 5 * 60_000;
+
+/**
+ * Credencial compartida por todas las conexiones del pool que guarda el token hasta poco antes de que venza.
+ * Sin ella, `tedious` crea una credencial nueva en cada conexión y vuelve a pedir el token cada vez: en
+ * Azure consulta la identidad administrada y en local ejecuta `az account get-access-token` (varios segundos).
+ * Las peticiones simultáneas (varias conexiones abriéndose a la vez) comparten una sola solicitud del token.
+ */
+function create_cached_credential(inner: TokenCredential): TokenCredential {
+  const cache = new Map<string, AccessToken>();
+  const inFlight = new Map<string, Promise<AccessToken | null>>();
+  return {
+    // El nombre lo impone la interfaz TokenCredential de @azure/identity.
+    // eslint-disable-next-line @typescript-eslint/naming-convention
+    getToken: (scopes: string | string[], options?: GetTokenOptions) => {
+      const key = [scopes].flat().join(" ");
+      const cached = cache.get(key);
+      if (cached && cached.expiresOnTimestamp - tokenRefreshMarginMs > Date.now()) return Promise.resolve(cached);
+      const pending = inFlight.get(key);
+      if (pending) return pending;
+      const startedAt = Date.now();
+      const request = inner
+        .getToken(scopes, options)
+        .then((token) => {
+          if (token) cache.set(key, token);
+          const elapsedMs = Date.now() - startedAt;
+          if (elapsedMs >= slowQueryMs) console.warn(`[azure-sql] token de Entra ID lento: ${elapsedMs} ms`);
+          return token;
+        })
+        .finally(() => inFlight.delete(key));
+      inFlight.set(key, request);
+      return request;
+    },
+  };
+}
 
 /**
  * Autenticación de la cadena: usuario y contraseña de SQL (por omisión) o Microsoft Entra ID mediante
@@ -31,19 +75,16 @@ function parse_authentication(
   const mode = parts.get("authentication")?.toLowerCase().replace(/[\s_-]/g, "");
   if (mode === undefined || mode === "sqlpassword") return { user, password };
   if (mode === "activedirectorydefault" || mode === "activedirectorymanagedidentity" || mode === "activedirectorymsi") {
-    return { authentication: { type: "azure-active-directory-default", options: { clientId: user } } };
+    const credential = new DefaultAzureCredential(user ? { managedIdentityClientId: user } : {});
+    return { authentication: { type: "token-credential", options: { credential: create_cached_credential(credential) } } };
   }
   if (mode === "activedirectoryserviceprincipal") {
     const tenantId = parts.get("tenant id");
     if (!user || !password || !tenantId) {
       throw new Error("Authentication=ActiveDirectoryServicePrincipal requiere User Id (client id), Password (secreto) y Tenant Id");
     }
-    return {
-      authentication: {
-        type: "azure-active-directory-service-principal-secret",
-        options: { clientId: user, clientSecret: password, tenantId },
-      },
-    };
+    const credential = new ClientSecretCredential(tenantId, user, password);
+    return { authentication: { type: "token-credential", options: { credential: create_cached_credential(credential) } } };
   }
   throw new Error(
     `Authentication=${parts.get("authentication")} no está soportado; usa ActiveDirectoryDefault, ActiveDirectoryManagedIdentity, ActiveDirectoryServicePrincipal o SqlPassword`,
@@ -85,8 +126,9 @@ export function parse_connection_string(connectionString: string): SqlConfig {
     },
     pool: {
       max: Number(process.env.DATABASE_POOL_MAX ?? 10),
-      // Una conexión siempre abierta: la primera petición tras un rato sin tráfico no paga TLS ni el token de Entra ID.
-      min: Number(process.env.DATABASE_POOL_MIN ?? 1),
+      // Conexiones que se conservan abiertas aunque no haya tráfico: las páginas lanzan varias consultas en
+      // paralelo y así no tienen que abrir conexiones nuevas (TLS + login) en cada visita.
+      min: Number(process.env.DATABASE_POOL_MIN ?? 4),
       // Las conexiones se conservan entre navegaciones: reabrir TLS a Azure cuesta cientos de ms.
       idleTimeoutMillis: 5 * 60_000,
     },
@@ -161,11 +203,12 @@ async function run_query<T>(
   const acquiredMs = Date.now() - startedAt;
   bind_params(request, params);
   const result = await request.query<T>(text.replace(/\$(\d+)/g, "@p$1"));
-  // Diagnóstico de cuelgues: separa "esperó una conexión del pool" de "la consulta tardó" (bloqueos, red).
+  // Diagnóstico de cuelgues: separa "esperó a que el pool terminara de abrirse" (solo al arrancar el proceso)
+  // del resto, que incluye tomar o abrir una conexión del pool y ejecutar la consulta (bloqueos, red).
   const totalMs = Date.now() - startedAt;
   if (totalMs >= slowQueryMs) {
     console.warn(
-      `[azure-sql] consulta lenta: ${totalMs} ms (${acquiredMs} ms esperando conexión) :: ${text.replace(/\s+/g, " ").trim().slice(0, 120)}`,
+      `[azure-sql] consulta lenta: ${totalMs} ms (${acquiredMs} ms abriendo el pool) :: ${text.replace(/\s+/g, " ").trim().slice(0, 120)}`,
     );
   }
   const recordsets = result.recordsets as IRecordSet<T>[];
