@@ -1,5 +1,5 @@
 import { PermitListView } from "@/components/permisos/PermitListView";
-import { get_jsa_steps, get_risk_level, jsaSlug } from "@/config/jsa";
+import { get_jsa_signature_stage, get_jsa_steps, get_risk_level, jsaSlug } from "@/config/jsa";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
@@ -48,6 +48,26 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
             return (
               <span className={`inline-block rounded px-2 py-0.5 text-xs font-bold ${level.className}`}>
                 {maxRisk} · {level.label}
+              </span>
+            );
+          },
+        },
+        {
+          header: "Etapa de firma",
+          render: (permit) => {
+            if (permit.status === "rejected") return "—";
+            const stage = get_jsa_signature_stage(permit);
+            if (!stage) {
+              return (
+                <span className="inline-block whitespace-nowrap rounded bg-brand-green/15 px-2 py-0.5 text-xs font-bold text-brand-green">
+                  Firmas completas
+                </span>
+              );
+            }
+            return (
+              <span className="inline-block whitespace-nowrap rounded bg-brand-cyan/20 px-2 py-0.5 text-xs font-bold text-brand-navy">
+                {stage.label}
+                {stage.detail ? ` · ${stage.detail}` : ""}
               </span>
             );
           },
