@@ -5,6 +5,12 @@ import type { WorkPermit } from "@/domain/permisos";
 import { is_next_approval_signature } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_employee_full_name } from "@/lib/data/identidad";
+import { get_session } from "@/lib/auth/sesion";
+import {
+  get_provider_only_message,
+  get_requester_provider_name,
+  is_provider_only_signature,
+} from "@/lib/permisos/firma_proveedor";
 
 export function format_date_time(iso: string): string {
   return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
@@ -48,7 +54,11 @@ export async function SignatureBox({
   const signerName = signature?.employeeName
     ?? (legacyEmployee ? get_employee_full_name(legacyEmployee) : signature?.employeeNumber);
   const canSignInOrder = is_next_approval_signature(permit, signatureKey);
-  const effectiveCanSign = canSign && canSignInOrder && !disabled;
+  // Permiso solicitado por un proveedor: un empleado TFS no firma como responsable de la tarea.
+  const isReservedForProvider = !hasSignature && !disabled && is_provider_only_signature(permit, signatureKey)
+    && (await get_session())?.kind === "EMPLEADO";
+  const reservedProviderName = isReservedForProvider ? await get_requester_provider_name(permit) : null;
+  const effectiveCanSign = canSign && canSignInOrder && !disabled && !isReservedForProvider;
   const tone = hasSignature
     ? "border-brand-green bg-green-50/50"
     : disabled
@@ -90,7 +100,18 @@ export async function SignatureBox({
           <p className="text-xs text-neutral-dark">{format_date_time(signature.signedAt)}</p>
         </div>
       )}
-      {effectiveCanSign && !hasSignature ? (
+      {isReservedForProvider ? (
+        <>
+          <p className="mb-2 text-neutral-dark">
+            Firma reservada a un colaborador de {reservedProviderName ?? "el proveedor"}.
+          </p>
+          <BlockedSignatureNotice
+            label={label}
+            title="Firma reservada al proveedor"
+            message={get_provider_only_message(reservedProviderName)}
+          />
+        </>
+      ) : effectiveCanSign && !hasSignature ? (
         <SignatureModal
           action={action}
           permitId={permit.id}
