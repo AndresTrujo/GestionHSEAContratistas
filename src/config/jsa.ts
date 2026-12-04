@@ -287,6 +287,28 @@ export function get_jsa_participants(permit: WorkPermit, options?: { includeRemo
   return participants;
 }
 
+/** Etiquetas de la etapa de firma del JSA, en el orden en que se recaban. */
+const jsaSignatureStageLabels: Record<string, string> = {
+  executor: "Responsable de tarea",
+  operational_manager: "Responsable del área",
+  hsea: "HSE",
+};
+
+/**
+ * Etapa de firma pendiente del JSA: primero todos los participantes vigentes, luego
+ * responsable de tarea, responsable del área y HSE. `null` cuando ya no falta ninguna firma.
+ */
+export function get_jsa_signature_stage(permit: WorkPermit): { label: string; detail?: string } | null {
+  const has_signed = (key: string) => permit.signatures.some((signature) => signature.key === key);
+  const participants = get_jsa_participants(permit);
+  const signedParticipants = participants.filter((participant) => has_signed(get_participant_key(participant.position))).length;
+  if (signedParticipants < participants.length) {
+    return { label: "Participantes", detail: `${signedParticipants}/${participants.length}` };
+  }
+  const pending = jsaApprovalSignatures.find((item) => !has_signed(item.key));
+  return pending ? { label: jsaSignatureStageLabels[pending.key] ?? pending.label } : null;
+}
+
 export function get_jsa_steps(permit: WorkPermit) {
   const steps: {
     number: number;
