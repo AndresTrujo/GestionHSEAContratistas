@@ -26,14 +26,30 @@ function map_acceptance(row: AcceptanceRow): PrivacyAcceptance {
   };
 }
 
+/**
+ * Aceptaciones ya confirmadas (por proceso). La evidencia es inmutable: una vez aceptada una versión no se
+ * revierte, así que solo se guarda el "sí" (nunca el "no") y no hace falta invalidar. Evita una consulta por
+ * navegación.
+ */
+const acceptedCache = new Set<string>();
+const maxAcceptedCache = 5000;
+
+function remember_acceptance(actorId: string, noticeVersion: string): void {
+  if (acceptedCache.size >= maxAcceptedCache) acceptedCache.clear();
+  acceptedCache.add(`${noticeVersion}|${actorId}`);
+}
+
 export function create_privacy_consent_repository_azure(): PrivacyConsentRepository {
   return {
     async has_accepted(actorId, noticeVersion) {
+      if (acceptedCache.has(`${noticeVersion}|${actorId}`)) return true;
       const { rows } = await get_db().query<{ id: string }>(
         `SELECT TOP 1 id FROM aceptaciones_aviso_privacidad WHERE actor_id = $1 AND version_aviso = $2`,
         [actorId, noticeVersion],
       );
-      return rows.length > 0;
+      if (rows.length === 0) return false;
+      remember_acceptance(actorId, noticeVersion);
+      return true;
     },
     async record_acceptance(input) {
       try {
