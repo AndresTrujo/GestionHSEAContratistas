@@ -6,6 +6,7 @@ import type {
   NotificationStatus,
   PushSubscriptionRecord,
 } from "@/domain/notificaciones";
+import { defaultLocale, is_locale, type Locale } from "@/config/idiomas";
 import type { NotificationRepository } from "../repositorios";
 import { get_db, with_transaction } from "./conexion";
 
@@ -17,6 +18,7 @@ interface SubscriptionRow {
   p256dh: string;
   auth: string;
   agente_usuario: string | null;
+  idioma: string;
   creada_en: Date;
   ultimo_uso_en: Date | null;
   revocada_en: Date | null;
@@ -38,10 +40,11 @@ interface LogRow {
   dispositivos_enviados: number;
   dispositivos_fallidos: number;
   error: string | null;
+  idiomas: string | null;
   enviada_en: Date;
 }
 
-const subscriptionColumns = `id, propietario_tipo, propietario_id, endpoint, p256dh, auth, agente_usuario,
+const subscriptionColumns = `id, propietario_tipo, propietario_id, endpoint, p256dh, auth, agente_usuario, idioma,
   creada_en, ultimo_uso_en, revocada_en, motivo_revocacion`;
 
 function hash_endpoint(endpoint: string): string {
@@ -56,6 +59,7 @@ function map_subscription(row: SubscriptionRow): PushSubscriptionRecord {
     p256dh: row.p256dh,
     auth: row.auth,
     userAgent: row.agente_usuario,
+    locale: is_locale(row.idioma) ? row.idioma : defaultLocale,
     createdAt: row.creada_en.toISOString(),
     lastUsedAt: row.ultimo_uso_en ? row.ultimo_uso_en.toISOString() : null,
     revokedAt: row.revocada_en ? row.revocada_en.toISOString() : null,
@@ -78,6 +82,7 @@ function map_log(row: LogRow): NotificationLogEntry {
     devicesSent: row.dispositivos_enviados,
     devicesFailed: row.dispositivos_fallidos,
     error: row.error,
+    locales: (row.idiomas ?? "").split(",").filter((item): item is Locale => is_locale(item)),
     sentAt: row.enviada_en.toISOString(),
   };
 }
@@ -97,10 +102,10 @@ export function create_notification_repository_azure(): NotificationRepository {
           [endpointHash],
         );
         const { rows } = await db.query<SubscriptionRow>(
-          `INSERT INTO suscripciones_push (propietario_tipo, propietario_id, endpoint, endpoint_hash, p256dh, auth, agente_usuario)
-           VALUES ($1, $2, $3, $4, $5, $6, $7);
+          `INSERT INTO suscripciones_push (propietario_tipo, propietario_id, endpoint, endpoint_hash, p256dh, auth, agente_usuario, idioma)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8);
            SELECT ${subscriptionColumns} FROM suscripciones_push WHERE id = SCOPE_IDENTITY();`,
-          [input.owner.kind, input.owner.id, input.endpoint, endpointHash, input.p256dh, input.auth, input.userAgent],
+          [input.owner.kind, input.owner.id, input.endpoint, endpointHash, input.p256dh, input.auth, input.userAgent, input.locale],
         );
         const row = rows[0];
         if (!row) throw new Error("No se pudo guardar la suscripción push");
@@ -137,8 +142,8 @@ export function create_notification_repository_azure(): NotificationRepository {
     async append_log(entry) {
       const { rows } = await get_db().query<LogRow>(
         `INSERT INTO notificaciones_push (permiso_id, tipo_permiso_slug, clave_firma, destinatario_tipo, destinatario_id,
-           tipo, titulo, mensaje, url, estatus, dispositivos_enviados, dispositivos_fallidos, error, enviada_en)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CAST($14 AS datetimeoffset(3)));
+           tipo, titulo, mensaje, url, estatus, dispositivos_enviados, dispositivos_fallidos, error, idiomas, enviada_en)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CAST($15 AS datetimeoffset(3)));
          SELECT * FROM notificaciones_push WHERE id = SCOPE_IDENTITY();`,
         [
           entry.permitId,
@@ -154,6 +159,7 @@ export function create_notification_repository_azure(): NotificationRepository {
           entry.devicesSent,
           entry.devicesFailed,
           entry.error,
+          entry.locales.length > 0 ? [...entry.locales].sort().join(",") : null,
           entry.sentAt,
         ],
       );

@@ -27,8 +27,14 @@ export function get_messages(locale: Locale): Messages {
   return messagesByLocale[locale];
 }
 
-/** Traductor para componentes de servidor y server actions (los de cliente usan `useTranslations`). */
-export async function get_translator() {
-  const locale = await get_locale();
+/** Traductor de un idioma dado, sin leer la petición (p. ej. avisos push que se envían en segundo plano). */
+export function get_translator_for(locale: Locale) {
   return createTranslator({ locale, messages: get_messages(locale), timeZone: appTimeZone });
+}
+
+export type Translator = ReturnType<typeof get_translator_for>;
+
+/** Traductor para componentes de servidor y server actions (los de cliente usan `useTranslations`). */
+export async function get_translator(): Promise<Translator> {
+  return get_translator_for(await get_locale());
 }

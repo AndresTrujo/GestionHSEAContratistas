@@ -3,6 +3,7 @@
 import { get_session } from "@/lib/auth/sesion";
 import { is_expected_error } from "@/lib/data/errores";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 import { verify_access_token } from "./token_acceso";
 import type { ScanResult } from "./tipos";
 
@@ -14,17 +15,18 @@ import type { ScanResult } from "./tipos";
  */
 export async function scan_access_token_action(token: string, expectedEntryId?: string): Promise<ScanResult> {
   const session = await get_session();
+  const t = await get_translator();
   if (!session || session.kind !== "EMPLEADO" || !session.permissions.includes("contratistas:registrar_ingresos")) {
-    return { kind: "RECHAZADO", message: "No tienes permiso para registrar ingresos." };
+    return { kind: "RECHAZADO", message: t("contractors.scanErrors.noPermission") };
   }
 
   const employeeId = typeof token === "string" ? verify_access_token(token) : null;
-  if (employeeId === null) return { kind: "RECHAZADO", message: "QR inválido: no fue emitido por este sistema." };
+  if (employeeId === null) return { kind: "RECHAZADO", message: t("contractors.scanErrors.invalidQr") };
 
   const { providerEmployees, providers, entries } = get_repositories();
   const employee = await providerEmployees.get_employee(employeeId);
   if (!employee || !employee.active) {
-    return { kind: "RECHAZADO", message: "El colaborador no existe o está dado de baja." };
+    return { kind: "RECHAZADO", message: t("contractors.scanErrors.notFound") };
   }
   const [provider, photo, semaphoreState, openEntries, hiddenEmployeeIds] = await Promise.all([
     providers.get_provider(employee.providerId),
@@ -35,23 +37,23 @@ export async function scan_access_token_action(token: string, expectedEntryId?: 
   ]);
   // Con la cuenta eliminada (inactiva) el QR deja de valer, aunque el colaborador siga en la base.
   if (hiddenEmployeeIds.includes(employeeId)) {
-    return { kind: "RECHAZADO", message: "La cuenta de este colaborador está inactiva: su QR ya no es válido." };
+    return { kind: "RECHAZADO", message: t("contractors.scanErrors.inactiveAccount") };
   }
 
   const person = {
     employeeId,
     name: [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" "),
     jobTitle: employee.jobTitle,
-    company: provider?.name ?? `Proveedor ${employee.providerId}`,
+    company: provider?.name ?? t("contractors.common.providerFallback", { id: employee.providerId }),
     photoUrl: photo ? `/api/colaboradores/${employeeId}/foto` : null,
   };
 
   // Salida iniciada desde "Dentro de planta": el QR debe ser del colaborador que va a salir.
   if (expectedEntryId) {
     const expected = (await entries.list_open_entries()).find((entry) => entry.id === expectedEntryId);
-    if (!expected) return { kind: "RECHAZADO", message: "Ese ingreso ya no está abierto: la salida ya se registró.", person };
+    if (!expected) return { kind: "RECHAZADO", message: t("contractors.scanErrors.entryClosed"), person };
     if (expected.providerEmployeeId !== employeeId) {
-      return { kind: "RECHAZADO", message: "Este QR no corresponde al colaborador que va a salir.", person };
+      return { kind: "RECHAZADO", message: t("contractors.scanErrors.wrongPerson"), person };
     }
   }
 
@@ -69,10 +71,10 @@ export async function scan_access_token_action(token: string, expectedEntryId?: 
     } catch (error) {
       if (!is_expected_error(error)) throw error;
     }
-    return { kind: "RECHAZADO", message: `Acceso denegado: el colaborador está en semáforo ${semaphore}.`, person };
+    return { kind: "RECHAZADO", message: t("contractors.scanErrors.denied", { semaphore }), person };
   }
   if (!photo) {
-    return { kind: "RECHAZADO", message: "El colaborador no tiene fotografía vigente: no se puede verificar su identidad.", person };
+    return { kind: "RECHAZADO", message: t("contractors.scanErrors.noPhoto"), person };
   }
   return { kind: "LISTO_ENTRADA", person };
 }

@@ -4,6 +4,7 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface ScanAccessPageProps {
   searchParams: Promise<{ salida?: string }>;
@@ -12,6 +13,7 @@ interface ScanAccessPageProps {
 export default async function ScanAccessPage({ searchParams }: ScanAccessPageProps) {
   await require_employee_permission("contratistas:registrar_ingresos");
   const { salida } = await searchParams;
+  const t = await get_translator();
 
   // Salida iniciada desde "Dentro de planta": se espera el QR de ese colaborador.
   let expected: { entryId: string; name: string } | null = null;
@@ -24,7 +26,7 @@ export default async function ScanAccessPage({ searchParams }: ScanAccessPagePro
         entryId: open.id,
         name: employee
           ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
-          : `Colaborador ${open.providerEmployeeId}`,
+          : t("contractors.common.workerFallback", { id: open.providerEmployeeId }),
       };
     }
   }
@@ -33,29 +35,25 @@ export default async function ScanAccessPage({ searchParams }: ScanAccessPagePro
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Control de contratistas", href: "/contratistas" },
-          { label: "Ingresos a planta", href: "/contratistas/ingresos" },
-          { label: expected ? "Registrar salida" : "Escanear QR" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("modules.contratistas.title"), href: "/contratistas" },
+          { label: t("contractors.common.plantEntries"), href: "/contratistas/ingresos" },
+          { label: expected ? t("contractors.scan.registerExit") : t("contractors.common.scanQr") },
         ]}
       />
       <PageHeader
-        title={expected ? "Registrar salida" : "Escanear QR de acceso"}
-        subtitle={
-          expected
-            ? "La salida se valida con el QR del propio colaborador."
-            : "Sirve para entrar y para salir. Solo pasa quien está en semáforo verde; amarillo, rojo o un QR no válido se rebotan y el intento queda en la bitácora."
-        }
+        title={expected ? t("contractors.scan.registerExit") : t("contractors.scan.titleScan")}
+        subtitle={expected ? t("contractors.scan.exitSubtitle") : t("contractors.scan.scanSubtitle")}
       />
       {salida && !expected && (
         <p role="alert" className="mb-6 rounded-xl border border-yellow-500 bg-yellow-50 px-4 py-3 text-sm">
-          Ese ingreso ya no está abierto (la salida ya se registró). Puedes escanear otro QR.
+          {t("contractors.scan.notOpen")}
         </p>
       )}
       <AccessScanner expected={expected} />
       <p className="mt-6 text-center text-sm">
         <Link href="/contratistas/ingresos" className="font-bold text-brand-navy underline">
-          Volver a ingresos a planta
+          {t("contractors.scan.back")}
         </Link>
       </p>
     </>

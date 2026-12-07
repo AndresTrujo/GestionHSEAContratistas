@@ -1,8 +1,10 @@
 import webpush, { WebPushError } from "web-push";
+import { defaultLocale, type Locale } from "@/config/idiomas";
 import type { NotificationKind, NotificationLogEntry, NotificationRecipient } from "@/domain/notificaciones";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { log_server_event } from "@/lib/registro/registro_servidor";
+import { get_translator_for, type Translator } from "@/lib/idioma/idioma";
 
 /** Actor de auditoría cuando el sistema revoca una suscripción que el navegador dio de baja. */
 const systemActorId = "NOTIFICACIONES";
@@ -42,12 +44,17 @@ function ensure_vapid(): boolean {
   return true;
 }
 
+export interface PushTexts {
+  title: string;
+  body: string;
+}
+
 export interface PushMessage {
   kind: NotificationKind;
   /** Paso de firma al que se refiere; null en avisos al solicitante. */
   signatureKey: string | null;
-  title: string;
-  body: string;
+  /** Arma título y mensaje en un idioma: cada dispositivo lo recibe en el idioma que eligió en la app. */
+  compose: (t: Translator) => PushTexts;
 }
 
 export function get_permit_url(permit: WorkPermit): string {
@@ -65,8 +72,9 @@ function is_gone(error: unknown): boolean {
 }
 
 /**
- * Envía el aviso a todos los dispositivos activos de la persona y lo deja en la bitácora (un renglón por
- * destinatario). Las suscripciones caducadas se revocan. Nunca lanza: devuelve null si no se pudo registrar.
+ * Envía el aviso a todos los dispositivos activos de la persona, cada uno en su idioma, y lo deja en la bitácora
+ * (un renglón por destinatario, con el texto en español y los idiomas en que salió). Las suscripciones caducadas
+ * se revocan. Nunca lanza: devuelve null si no se pudo registrar.
  */
 export async function send_push(
   permit: WorkPermit,
@@ -78,22 +86,23 @@ export async function send_push(
   const url = get_permit_url(permit);
   try {
     const subscriptions = await repositories.notifications.list_active_subscriptions(recipient);
-    // Un mismo tag hace que el recordatorio reemplace al aviso anterior en vez de apilarse.
-    const payload = JSON.stringify({
-      title: message.title,
-      body: message.body,
-      url,
-      tag: `permiso-${permit.id}-${message.signatureKey ?? "avance"}`,
-    });
-    const results = await Promise.allSettled(
-      subscriptions.map((subscription) =>
-        webpush.sendNotification(
-          { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
-          payload,
-          { TTL: pushTimeToLiveSeconds, urgency: "high" },
-        ),
-      ),
+    const locales = [...new Set(subscriptions.map((subscription) => subscription.locale))];
+    const textsByLocale = new Map<Locale, PushTexts>(
+      [defaultLocale, ...locales].map((locale) => [locale, message.compose(get_translator_for(locale))]),
     );
+    // Un mismo tag hace que el recordatorio reemplace al aviso anterior en vez de apilarse.
+    const tag = `permiso-${permit.id}-${message.signatureKey ?? "avance"}`;
+    const results = await Promise.allSettled(
+      subscriptions.map((subscription) => {
+        const texts = textsByLocale.get(subscription.locale) ?? message.compose(get_translator_for(subscription.locale));
+        return webpush.sendNotification(
+          { endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } },
+          JSON.stringify({ title: texts.title, body: texts.body, url, tag }),
+          { TTL: pushTimeToLiveSeconds, urgency: "high" },
+        );
+      }),
+    );
+    const baseTexts = textsByLocale.get(defaultLocale) ?? message.compose(get_translator_for(defaultLocale));
 
     const deliveredIds: string[] = [];
     const errors: string[] = [];
@@ -116,13 +125,14 @@ export async function send_push(
       signatureKey: message.signatureKey,
       recipient,
       kind: message.kind,
-      title: message.title,
-      body: message.body,
+      title: baseTexts.title,
+      body: baseTexts.body,
       url,
       status: subscriptions.length === 0 ? "SIN_SUSCRIPCION" : deliveredIds.length > 0 ? "ENVIADA" : "FALLIDA",
       devicesSent: deliveredIds.length,
       devicesFailed: errors.length,
       error: errors.length > 0 ? errors.join(" | ").slice(0, maxErrorLength) : null,
+      locales,
       sentAt: now,
     });
   } catch (error) {

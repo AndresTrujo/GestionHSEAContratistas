@@ -5,12 +5,12 @@ import {
   reminderMaxAgeDays,
   reminderTickMinutes,
 } from "@/config/notificaciones";
-import { find_permit_type } from "@/config/tipos_permiso";
 import type { NotificationLogEntry } from "@/domain/notificaciones";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 import { resolve_signature_recipients } from "./destinatarios";
 import { get_vapid_config, send_push } from "./envio";
+import { describe_permit, name_signature } from "./textos";
 import { decide_reminder, is_within_reminder_window } from "./reglas";
 
 const leaseName = "recordatorios_firma";
@@ -48,8 +48,6 @@ export async function run_reminder_tick(now: Date = new Date()): Promise<number>
     if (pending.length === 0) continue;
     const log = await repositories.notifications.list_log_by_permit(permit.id);
     if (log.length === 0) continue;
-    const typeName = find_permit_type(permit.permitTypeSlug)?.name ?? "Permiso";
-    const folio = typeof permit.fields.folio === "string" && permit.fields.folio ? ` ${permit.fields.folio}` : "";
 
     for (const signature of pending) {
       const entries = log.filter((entry) => entry.signatureKey === signature.key);
@@ -65,8 +63,10 @@ export async function run_reminder_tick(now: Date = new Date()): Promise<number>
         await send_push(permit, recipient, {
           kind: "RECORDATORIO",
           signatureKey: signature.key,
-          title: `Recordatorio ${decision.reminderNumber}: firma pendiente`,
-          body: `${typeName}${folio} sigue esperando tu firma como ${signature.label}.`,
+          compose: (t) => ({
+            title: t("pushMessages.reminderTitle", { number: decision.reminderNumber }),
+            body: t("pushMessages.reminderBody", { permit: describe_permit(t, permit), signature: name_signature(t, permit, signature) }),
+          }),
         });
         sent += 1;
       }

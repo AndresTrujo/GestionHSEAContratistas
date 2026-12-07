@@ -1,4 +1,8 @@
 import type { Messages } from "./es";
+import { permisosAlturasCalientesEn } from "./permisos_alturas_calientes";
+import { permisosConfinadosStopCelularEn } from "./permisos_confinados_stop_celular";
+import { contratistasEn } from "./contratistas";
+import { administracionEn } from "./administracion";
 
 /** Textos de la interfaz en inglés. Mismas claves que `es.ts` (lo exige el tipo `Messages`). */
 export const en: Messages = {
@@ -285,6 +289,53 @@ export const en: Messages = {
     review: "Review and sign",
     participant: "Participant",
   },
+  accessQr: {
+    openScanner: "Open the app’s scanner",
+    goHome: "Go to home",
+  },
+  providerRegistration: {
+    title: "Contractor registration",
+    intro:
+      "Register your company. HSEA will validate it and give you your username and password to add your staff and upload their documents.",
+    submit: "Submit registration",
+    name: "Company legal name",
+    taxId: "Company RFC (tax ID)",
+    imss: "IMSS employer registration (optional)",
+    contactLegend: "Contact person (account administrator)",
+    firstName: "First name(s)",
+    paternalSurname: "Paternal surname",
+    maternalSurname: "Maternal surname (optional)",
+    email: "Contact email",
+    phone: "Phone (optional)",
+    haveAccount: "I already have an account",
+  },
+  changePassword: {
+    title: "Change password",
+    temporary: "Your password is temporary: set a new one to continue.",
+    define: "Set a new password.",
+    current: "Current password",
+    new: "New password",
+    confirm: "Confirm new password",
+    save: "Save password",
+    saving: "Saving…",
+    errors: {
+      short: "The new password must be at least {min} characters long.",
+      mismatch: "The confirmation does not match the new password.",
+      invalid: "The password could not be changed: check that the current one is correct and that the new one is different.",
+    },
+  },
+  pushMessages: {
+    pendingTitle: "Signature pending",
+    pendingBody: "{permit}: your signature is required as {signature}.",
+    reminderTitle: "Reminder {number}: signature pending",
+    reminderBody: "{permit} is still waiting for your signature as {signature}.",
+    resultTitle: "Your permit {folio} {status, select, approved {was approved} other {was closed}}",
+    progressTitle: "Progress on your permit {folio}",
+    signed: "Signed: {signature}.",
+    missing: "Still missing: {list}.",
+    permitFallback: "Permit",
+    yourPermit: "your permit",
+  },
   jsa: {
     breadcrumb: "Job safety analysis (JSA)",
     title: "Job safety analysis (JSA)",
@@ -494,4 +545,8 @@ export const en: Messages = {
       },
     },
   },
+  ...permisosAlturasCalientesEn,
+  ...permisosConfinadosStopCelularEn,
+  ...contratistasEn,
+  ...administracionEn,
 };

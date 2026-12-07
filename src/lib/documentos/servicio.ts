@@ -12,6 +12,7 @@ import { get_file_storage } from "@/lib/almacenamiento/almacenamiento";
 import { detect_file_type } from "@/lib/almacenamiento/tipo_archivo";
 import { NotFoundError, ValidationError } from "@/lib/data/errores";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 
 export interface UploadDocumentInput {
@@ -39,17 +40,18 @@ export async function upload_document(
   actor: ActorIdentity,
 ): Promise<{ document: ContractorDocument; version: DocumentVersion }> {
   const { file } = input;
-  if (file.size <= 0) throw new ValidationError("Selecciona un archivo");
+  const t = await get_translator();
+  if (file.size <= 0) throw new ValidationError(t("contractors.actions.selectFile"));
   if (file.size > maxDocumentFileBytes) {
-    throw new ValidationError(`El archivo excede ${Math.floor(maxDocumentFileBytes / 1024 / 1024)} MB`);
+    throw new ValidationError(t("contractors.fileErrors.fileTooLarge", { mb: Math.floor(maxDocumentFileBytes / 1024 / 1024) }));
   }
 
   const data = Buffer.from(await file.arrayBuffer());
   const detected = detect_file_type(data);
-  if (!detected) throw new ValidationError("Formato no permitido: sube un PDF, JPG o PNG");
+  if (!detected) throw new ValidationError(t("contractors.fileErrors.fileFormat"));
 
   const type = find_document_type(input.documentTypeCode);
-  if (!type) throw new ValidationError(`Tipo de documento desconocido: ${input.documentTypeCode}`);
+  if (!type) throw new ValidationError(t("contractors.fileErrors.unknownTypeCode", { code: input.documentTypeCode }));
 
   const subjectFolder =
     input.subject.kind === "EMPLEADO_PROVEEDOR"

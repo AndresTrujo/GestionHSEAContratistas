@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { useTranslations } from "use-intl";
+import { useLocale, useTranslations } from "use-intl";
 import { remove_push_subscription, save_push_subscription } from "@/lib/notificaciones/acciones";
 import { InstallTutorial } from "./InstallTutorial";
 
@@ -46,6 +46,8 @@ function to_input(subscription: PushSubscription) {
  */
 export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsButtonProps) {
   const t = useTranslations("push");
+  // Al cambiar el idioma con ES/EN se vuelve a registrar la suscripción para que los avisos lleguen en él.
+  const locale = useLocale();
   const [state, set_state] = useState<PushState>("loading");
   const [isOpen, set_is_open] = useState(false);
   const [isBusy, set_is_busy] = useState(false);
@@ -75,7 +77,7 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
 
   useEffect(() => {
     refresh_state().catch(() => set_state("unsupported"));
-  }, [refresh_state]);
+  }, [refresh_state, locale]);
 
   useEffect(() => {
     if (!isOpen) return;

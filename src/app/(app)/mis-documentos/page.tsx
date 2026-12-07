@@ -1,12 +1,14 @@
 import { redirect } from "next/navigation";
 import { get_session } from "@/lib/auth/sesion";
+import { get_translator } from "@/lib/idioma/idioma";
 
 /** Un colaborador de proveedor entra directo a su propia ficha de documentos (solo lectura). */
 export default async function MyDocumentsPage() {
   const session = await get_session();
   if (!session || session.kind !== "USUARIO_PROVEEDOR" || session.isAdministrator) redirect("/inicio");
   if (session.providerEmployeeId === null) {
-    return <p className="text-neutral-dark">Tu cuenta no está vinculada a un colaborador. Pide a tu administrador que la vincule.</p>;
+    const t = await get_translator();
+    return <p className="text-neutral-dark">{t("myDocuments.notLinked")}</p>;
   }
   redirect(`/contratistas/${session.providerId}/personal/${session.providerEmployeeId}/documentos`);
 }

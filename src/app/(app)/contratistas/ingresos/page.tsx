@@ -11,6 +11,7 @@ import {
   thClass,
 } from "@/components/administracion/estilos";
 import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
+import { format_date_time } from "@/components/permisos/SignatureBox";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -19,22 +20,17 @@ import { format_duration, get_overlap_worked_ms, get_week_start_sunday } from "@
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_start_of_day_mx, get_today_mx } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
 
 interface EntriesPageProps {
   searchParams: Promise<{ proveedor?: string }>;
 }
 
-function format_time(iso: string): string {
-  return new Intl.DateTimeFormat("es-MX", {
-    timeZone: "America/Mexico_City",
-    dateStyle: "short",
-    timeStyle: "short",
-  }).format(new Date(iso));
-}
-
 export default async function EntriesPage({ searchParams }: EntriesPageProps) {
   await require_employee_permission("contratistas:registrar_ingresos");
   const { proveedor } = await searchParams;
+  const t = await get_translator();
+  const locale = await get_locale();
   const providerId = Number(proveedor);
   const repositories = get_repositories();
   const today = get_today_mx();
@@ -68,7 +64,7 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
         entry,
         name: employee
           ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
-          : `Colaborador ${entry.providerEmployeeId}`,
+          : t("contractors.common.workerFallback", { id: entry.providerEmployeeId }),
         company: employee ? (providerNames.get(employee.providerId) ?? "—") : "—",
       };
     }),
@@ -90,30 +86,30 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
   }
 
   const summary = [
-    { label: "Dentro de planta ahora", value: openEntries.length, accent: "border-t-brand-navy" },
-    { label: "Ingresos permitidos hoy", value: allowedToday, accent: "border-t-brand-green" },
-    { label: "Intentos denegados hoy", value: deniedToday, accent: "border-t-red-600" },
+    { label: t("contractors.entries.insideNow"), value: openEntries.length, accent: "border-t-brand-navy" },
+    { label: t("contractors.entries.allowedToday"), value: allowedToday, accent: "border-t-brand-green" },
+    { label: t("contractors.entries.deniedToday"), value: deniedToday, accent: "border-t-red-600" },
   ];
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Control de contratistas", href: "/contratistas" },
-          { label: "Ingresos a planta" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("modules.contratistas.title"), href: "/contratistas" },
+          { label: t("contractors.common.plantEntries") },
         ]}
       />
       <PageHeader
-        title="Ingresos a planta"
-        subtitle="Entrada y salida con el QR del colaborador; solo pasa quien está en semáforo verde y con EPP completo."
+        title={t("contractors.common.plantEntries")}
+        subtitle={t("contractors.entries.subtitle")}
         actions={
           <>
             <Link href="/contratistas/ingresos/escanear" className={primaryButtonClass}>
-              Escanear QR
+              {t("contractors.common.scanQr")}
             </Link>
             <Link href="/contratistas/ingresos/historial" className={secondaryButtonClass}>
-              Historial y horas
+              {t("contractors.common.historyAndHours")}
             </Link>
           </>
         }
@@ -129,22 +125,22 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
       </ul>
 
       <section className={cardClass} aria-labelledby="titulo-dentro">
-        <h2 id="titulo-dentro" className="mb-1 text-2xl uppercase">Dentro de planta ahora</h2>
-        <p className="mb-4 text-sm text-neutral-dark">La salida se registra escaneando el QR del propio colaborador; si no se puede, hay salida manual con motivo.</p>
+        <h2 id="titulo-dentro" className="mb-1 text-2xl uppercase">{t("contractors.entries.insideNow")}</h2>
+        <p className="mb-4 text-sm text-neutral-dark">{t("contractors.entries.insideHelp")}</p>
         {insideEntries.length === 0 ? (
-          <p className="rounded-lg bg-neutral-light/20 px-4 py-6 text-center text-sm text-neutral-dark">Nadie registrado dentro.</p>
+          <p className="rounded-lg bg-neutral-light/20 px-4 py-6 text-center text-sm text-neutral-dark">{t("contractors.entries.nobodyInside")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className={tableClass}>
-              <caption className="sr-only">Colaboradores que están dentro de la planta</caption>
+              <caption className="sr-only">{t("contractors.entries.insideCaption")}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={thClass}>Colaborador</th>
-                  <th scope="col" className={thClass}>Entró</th>
-                  <th scope="col" className={thClass}>Tiempo dentro</th>
-                  <th scope="col" className={thClass}>Tiempo dentro en la semana</th>
-                  <th scope="col" className={thClass}>Visitas esta semana</th>
-                  <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
+                  <th scope="col" className={thClass}>{t("contractors.common.worker")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.entries.colEntered")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.entries.colTimeInside")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.entries.colWeekTime")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.entries.colWeekVisits")}</th>
+                  <th scope="col" className={thClass}><span className="sr-only">{t("contractors.common.actions")}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -154,22 +150,27 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
                       <span className="font-bold">{name}</span>
                       <span className="block text-xs text-neutral-dark">{company}</span>
                     </td>
-                    <td className={tdClass}>{format_time(entry.enteredAt)}</td>
+                    <td className={tdClass}>{format_date_time(entry.enteredAt, locale)}</td>
                     <td className={tdClass}>{format_duration(Math.max(0, nowMs - new Date(entry.enteredAt).getTime()))}</td>
                     <td className={tdClass}>{format_duration(weeklyStats.get(entry.providerEmployeeId)?.workedMs ?? 0)}</td>
                     <td className={tdClass}>{weeklyStats.get(entry.providerEmployeeId)?.visits ?? 0}</td>
                     <td className={`${tdClass} text-right`}>
                       <Link href={`/contratistas/ingresos/escanear?salida=${entry.id}`} className={secondaryButtonClass}>
-                        Registrar salida (QR)
+                        {t("contractors.entries.registerExitQr")}
                       </Link>
                       <details className="mt-2 text-left">
                         <summary className="cursor-pointer text-right text-xs font-bold text-neutral-dark underline">
-                          Salida manual (sin QR)
+                          {t("contractors.entries.manualExit")}
                         </summary>
-                        <AdminForm action={register_manual_exit_action} submitLabel="Registrar salida manual" variant="secondary" className="mt-2 space-y-2">
+                        <AdminForm
+                          action={register_manual_exit_action}
+                          submitLabel={t("contractors.entries.manualExitSubmit")}
+                          variant="secondary"
+                          className="mt-2 space-y-2"
+                        >
                           <input type="hidden" name="entryId" value={entry.id} />
-                          <p className="text-xs text-neutral-dark">Solo si no se puede usar el QR. El motivo queda en la auditoría.</p>
-                          <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+                          <p className="text-xs text-neutral-dark">{t("contractors.entries.manualExitHelp")}</p>
+                          <input name="reason" placeholder={t("contractors.common.reasonRequired")} required className={inputClass} />
                         </AdminForm>
                       </details>
                     </td>
@@ -182,32 +183,32 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
       </section>
 
       <DisclosureCard
-        title="Registro manual de ingreso"
-        description="Respaldo por si no se puede usar el QR; mantiene las mismas reglas de semáforo y EPP."
+        title={t("contractors.entries.manualEntryTitle")}
+        description={t("contractors.entries.manualEntryDescription")}
         defaultOpen={Boolean(provider)}
       >
         <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
-            <label htmlFor="proveedor" className={labelClass}>Proveedor</label>
+            <label htmlFor="proveedor" className={labelClass}>{t("contractors.common.provider")}</label>
             <select id="proveedor" name="proveedor" defaultValue={provider?.id ?? ""} className={inputClass}>
-              <option value="">Elige…</option>
+              <option value="">{t("contractors.entries.choose")}</option>
               {providers.map((item) => (
                 <option key={item.id} value={item.id}>{item.name}</option>
               ))}
             </select>
           </div>
-          <button type="submit" className={secondaryButtonClass}>Ver personal</button>
+          <button type="submit" className={secondaryButtonClass}>{t("contractors.common.viewStaff")}</button>
         </form>
 
         {provider && (
           <div className="overflow-x-auto">
             <table className={tableClass}>
-              <caption className="sr-only">Personal de {provider.name} para registrar ingreso</caption>
+              <caption className="sr-only">{t("contractors.entries.staffCaption", { provider: provider.name })}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={thClass}>Colaborador</th>
-                  <th scope="col" className={thClass}>Semáforo</th>
-                  <th scope="col" className={thClass}>Registro</th>
+                  <th scope="col" className={thClass}>{t("contractors.common.worker")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.common.semaphore")}</th>
+                  <th scope="col" className={thClass}>{t("contractors.entries.colRegistration")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -220,14 +221,14 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
                     <td className={tdClass}><SemaphoreBadge semaphore={semaphoreByEmployee.get(member.id) ?? null} /></td>
                     <td className={tdClass}>
                       {openByEmployee.has(member.id) ? (
-                        <span className="text-xs font-bold text-brand-green">Ya está dentro</span>
+                        <span className="text-xs font-bold text-brand-green">{t("contractors.entries.alreadyInside")}</span>
                       ) : (
-                        <AdminForm action={register_entry_action} submitLabel="Registrar ingreso" variant="secondary">
+                        <AdminForm action={register_entry_action} submitLabel={t("contractors.entries.registerEntry")} variant="secondary">
                           <input type="hidden" name="providerEmployeeId" value={member.id} />
                           <label className="mb-2 flex min-h-11 items-center gap-2 text-sm sm:min-h-10">
-                            <input type="checkbox" name="eppComplete" className="h-5 w-5" /> EPP completo verificado
+                            <input type="checkbox" name="eppComplete" className="h-5 w-5" /> {t("contractors.entries.eppVerified")}
                           </label>
-                          <input name="notes" placeholder="Observaciones (opcional)" className={inputClass} />
+                          <input name="notes" placeholder={t("contractors.entries.notesOptional")} className={inputClass} />
                         </AdminForm>
                       )}
                     </td>

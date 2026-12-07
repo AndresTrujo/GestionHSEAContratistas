@@ -2,30 +2,17 @@ import { after } from "next/server";
 import {
   get_next_signatures,
   get_pending_signatures,
-  get_signature_label,
   is_notifiable_permit_type,
   type ExpectedSignature,
 } from "@/config/notificaciones";
-import { find_permit_type } from "@/config/tipos_permiso";
 import type { WorkPermit } from "@/domain/permisos";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 import { get_provider_requester, resolve_signature_recipients } from "./destinatarios";
 import { send_push } from "./envio";
-
-function describe_permit(permit: WorkPermit): string {
-  const folio = permit.fields.folio;
-  const typeName = find_permit_type(permit.permitTypeSlug)?.name ?? "Permiso";
-  return typeof folio === "string" && folio ? `${typeName} ${folio}` : typeName;
-}
-
-function get_folio(permit: WorkPermit): string {
-  const folio = permit.fields.folio;
-  return typeof folio === "string" && folio ? folio : (find_permit_type(permit.permitTypeSlug)?.name ?? "tu permiso");
-}
+import { describe_permit, describe_progress, get_folio, name_signature } from "./textos";
 
 /** Primer aviso a cada persona que puede firmar ya los pasos indicados. */
 async function notify_pending(permit: WorkPermit, signatures: ExpectedSignature[], excludeIds: string[]): Promise<void> {
-  const description = describe_permit(permit);
   for (const signature of signatures) {
     const recipients = await resolve_signature_recipients(permit, signature, excludeIds);
     await Promise.all(
@@ -33,8 +20,10 @@ async function notify_pending(permit: WorkPermit, signatures: ExpectedSignature[
         send_push(permit, recipient, {
           kind: "PENDIENTE",
           signatureKey: signature.key,
-          title: "Firma pendiente",
-          body: `${description}: se requiere tu firma como ${signature.label}.`,
+          compose: (t) => ({
+            title: t("pushMessages.pendingTitle"),
+            body: t("pushMessages.pendingBody", { permit: describe_permit(t, permit), signature: name_signature(t, permit, signature) }),
+          }),
         }),
       ),
     );
@@ -50,30 +39,28 @@ async function notify_requester_progress(
 ): Promise<void> {
   const requester = get_provider_requester(updated);
   if (!requester || requester.id === actorId) return;
-  const folio = get_folio(updated);
+  const pending = get_pending_signatures(updated);
 
   if (updated.status !== previous.status && (updated.status === "approved" || updated.status === "closed")) {
-    const pending = get_pending_signatures(updated);
-    const result = updated.status === "approved" ? "fue aprobado" : "quedó cerrado";
-    const next = pending.length > 0 ? ` Falta: ${pending.map((item) => item.label).join(", ")}.` : "";
+    const status = updated.status;
     await send_push(updated, requester, {
       kind: "RESULTADO",
       signatureKey: null,
-      title: `Tu permiso ${folio} ${result}`,
-      body: `Firmó: ${get_signature_label(updated, signedKey)}.${next}`,
+      compose: (t) => ({
+        title: t("pushMessages.resultTitle", { folio: get_folio(t, updated), status }),
+        body: describe_progress(t, updated, signedKey, pending),
+      }),
     });
     return;
   }
 
-  const pending = get_pending_signatures(updated);
   await send_push(updated, requester, {
     kind: "AVANCE",
     signatureKey: null,
-    title: `Avance de tu permiso ${folio}`,
-    body:
-      pending.length > 0
-        ? `Firmó: ${get_signature_label(updated, signedKey)}. Faltan: ${pending.map((item) => item.label).join(", ")}.`
-        : `Firmó: ${get_signature_label(updated, signedKey)}.`,
+    compose: (t) => ({
+      title: t("pushMessages.progressTitle", { folio: get_folio(t, updated) }),
+      body: describe_progress(t, updated, signedKey, pending),
+    }),
   });
 }
 

@@ -1,26 +1,30 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { useLocale, useTranslations } from "use-intl";
 import { AdminForm } from "@/components/administracion/AdminForm";
 import { cardClass, inputClass, labelClass, secondaryButtonClass } from "@/components/administracion/estilos";
+import { appTimeZone } from "@/config/idiomas";
 import type { ScannedPerson, ScanResult } from "@/lib/acceso/tipos";
 import { register_entry_action, register_exit_action } from "@/lib/contratistas/acciones";
 
-function format_time(iso: string): string {
-  return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "short" }).format(
+/** Fecha y hora corta en hora de CDMX, con el formato del idioma de la pantalla. */
+function format_time(iso: string, locale: string): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { timeZone: appTimeZone, dateStyle: "short", timeStyle: "short" }).format(
     new Date(iso),
   );
 }
 
 function PersonCard({ person }: { person: ScannedPerson }) {
+  const t = useTranslations("contractors");
   return (
     <div className="flex items-center gap-4">
       {person.photoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- la foto sale de una ruta protegida con sesión
-        <img src={person.photoUrl} alt={`Fotografía de ${person.name}`} className="h-44 w-36 rounded-lg border border-neutral-light object-cover" />
+        <img src={person.photoUrl} alt={t("common.photoOf", { name: person.name })} className="h-44 w-36 rounded-lg border border-neutral-light object-cover" />
       ) : (
         <div className="flex h-44 w-36 items-center justify-center rounded-lg border border-dashed border-neutral-dark text-center text-xs text-neutral-dark">
-          Sin fotografía
+          {t("scanResult.noPhoto")}
         </div>
       )}
       <div className="min-w-0">
@@ -57,12 +61,14 @@ interface ScanResultViewProps {
 
 /** Ficha que ve caseta tras escanear un QR: rechazo, registro de ingreso (con EPP) o registro de salida. */
 export function ScanResultView({ result, scannedToken, footer }: ScanResultViewProps) {
+  const t = useTranslations("contractors");
+  const locale = useLocale();
   return (
     <section className={`${cardClass} mx-auto max-w-2xl`}>
       {result.kind === "RECHAZADO" && (
         <>
           <StatusBanner tone="error" symbol="✕">
-            Acceso rechazado — {result.message}
+            {t("scanResult.rejected", { message: result.message })}
           </StatusBanner>
           {result.person && <PersonCard person={result.person} />}
         </>
@@ -71,15 +77,15 @@ export function ScanResultView({ result, scannedToken, footer }: ScanResultViewP
       {result.kind === "LISTO_ENTRADA" && (
         <>
           <StatusBanner tone="ok" symbol="✓">
-            Semáforo verde — compara la fotografía con la persona y verifica su EPP.
+            {t("scanResult.readyEntry")}
           </StatusBanner>
           <PersonCard person={result.person} />
-          <AdminForm action={register_entry_action} submitLabel="Registrar ingreso" className="mt-5">
+          <AdminForm action={register_entry_action} submitLabel={t("entries.registerEntry")} className="mt-5">
             <input type="hidden" name="providerEmployeeId" value={result.person.employeeId} />
             <label className="mb-3 flex min-h-11 items-center gap-3 rounded-lg border border-neutral-light px-3 text-sm font-bold">
-              <input type="checkbox" name="eppComplete" className="h-5 w-5" /> EPP completo verificado
+              <input type="checkbox" name="eppComplete" className="h-5 w-5" /> {t("entries.eppVerified")}
             </label>
-            <label htmlFor="notes" className={labelClass}>Observaciones (opcional)</label>
+            <label htmlFor="notes" className={labelClass}>{t("entries.notesOptional")}</label>
             <input id="notes" name="notes" className={inputClass} />
           </AdminForm>
         </>
@@ -88,10 +94,10 @@ export function ScanResultView({ result, scannedToken, footer }: ScanResultViewP
       {result.kind === "LISTO_SALIDA" && (
         <>
           <StatusBanner tone="info" symbol="↩">
-            QR validado — ya está dentro de planta (entró {format_time(result.enteredAt)}). Registra su salida.
+            {t("scanResult.readyExit", { time: format_time(result.enteredAt, locale) })}
           </StatusBanner>
           <PersonCard person={result.person} />
-          <AdminForm action={register_exit_action} submitLabel="Registrar salida" className="mt-5">
+          <AdminForm action={register_exit_action} submitLabel={t("scan.registerExit")} className="mt-5">
             <input type="hidden" name="entryId" value={result.entryId} />
             <input type="hidden" name="token" value={scannedToken} />
           </AdminForm>
@@ -104,9 +110,10 @@ export function ScanResultView({ result, scannedToken, footer }: ScanResultViewP
 }
 
 export function RescanButton({ on_rescan }: { on_rescan: () => void }) {
+  const t = useTranslations("contractors.scanResult");
   return (
     <button type="button" onClick={on_rescan} className={`mt-5 ${secondaryButtonClass}`}>
-      Escanear otro QR
+      {t("rescan")}
     </button>
   );
 }

@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useLocale, useTranslations } from "use-intl";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { primaryButtonClass } from "@/components/administracion/estilos";
-import type { PrivacyNoticeSection } from "@/config/aviso_privacidad";
+import { privacyNoticeSectionsEn, type PrivacyNoticeSection } from "@/config/aviso_privacidad";
 
 interface PrivacyNoticeModalProps {
   title: string;
@@ -15,8 +16,12 @@ interface PrivacyNoticeModalProps {
 /**
  * Modal obligatorio del aviso de privacidad: no se cierra con Esc ni al hacer clic fuera. La casilla se habilita
  * al llegar al final del texto y "Continuar" al marcarla. Al aceptar, el servidor registra la evidencia y deja de mostrarlo.
+ * En inglés se muestra una traducción de cortesía con la nota de que prevalece la versión en español (la que se acepta).
  */
 export function PrivacyNoticeModal({ title, version, sections, action }: PrivacyNoticeModalProps) {
+  const t = useTranslations("privacy");
+  const isEnglish = useLocale() === "en";
+  const shownSections = isEnglish ? privacyNoticeSectionsEn : sections;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [hasReadAll, set_has_read_all] = useState(false);
@@ -45,17 +50,18 @@ export function PrivacyNoticeModal({ title, version, sections, action }: Privacy
       <form action={action} className="flex max-h-[85vh] flex-col">
         <input type="hidden" name="noticeVersion" value={version} />
         <h2 id="aviso-privacidad-titulo" className="px-5 pb-2 pt-5 text-2xl uppercase text-brand-navy">
-          {title}
+          {isEnglish ? t("title") : title}
         </h2>
         <div
           ref={scrollRef}
           onScroll={check_scroll_end}
           tabIndex={0}
           role="region"
-          aria-label="Texto del aviso de privacidad"
+          aria-label={t("textLabel")}
           className="mx-5 min-h-40 flex-1 overflow-y-auto rounded-lg border border-neutral-light p-4 text-sm focus-visible:outline-2 focus-visible:outline-brand-cyan"
         >
-          {sections.map((section) => (
+          {isEnglish && <p className="mb-4 text-xs font-bold text-neutral-dark">{t("prevailingNote")}</p>}
+          {shownSections.map((section) => (
             <section key={section.heading} className="mb-4">
               <h3 className="mb-1 text-base uppercase text-brand-navy">{section.heading}</h3>
               {section.paragraphs.map((paragraph) => (
@@ -68,7 +74,7 @@ export function PrivacyNoticeModal({ title, version, sections, action }: Privacy
         </div>
         <div className="space-y-3 p-5">
           {!hasReadAll && (
-            <p className="text-xs text-neutral-dark">Desplázate hasta el final del aviso para poder aceptarlo.</p>
+            <p className="text-xs text-neutral-dark">{t("scrollHint")}</p>
           )}
           <label className={`flex min-h-11 items-center gap-2 text-sm font-bold ${hasReadAll ? "" : "opacity-50"}`}>
             <input
@@ -79,10 +85,10 @@ export function PrivacyNoticeModal({ title, version, sections, action }: Privacy
               onChange={(event) => set_is_accepted(event.target.checked)}
               className="size-5"
             />
-            Sí, acepto el aviso de privacidad
+            {t("accept")}
           </label>
           <SubmitButton className={primaryButtonClass} disabled={!isAccepted}>
-            Continuar
+            {t("continue")}
           </SubmitButton>
         </div>
       </form>

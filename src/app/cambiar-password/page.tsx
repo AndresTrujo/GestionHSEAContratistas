@@ -3,16 +3,14 @@ import { redirect } from "next/navigation";
 import { change_password_action, logout_action } from "@/lib/auth/acciones";
 import { minPasswordLength } from "@/lib/auth/secreto";
 import { get_session } from "@/lib/auth/sesion";
+import { LanguageToggle } from "@/components/layout/LanguageToggle";
+import { es } from "@/config/mensajes/es";
+import { get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 
 interface ChangePasswordPageProps {
   searchParams: Promise<{ error?: string }>;
 }
-
-const errorMessages: Record<string, string> = {
-  short: `La contraseña nueva debe tener al menos ${minPasswordLength} caracteres.`,
-  mismatch: "La confirmación no coincide con la contraseña nueva.",
-  invalid: "No se pudo cambiar la contraseña: revisa que la actual sea correcta y que la nueva sea distinta.",
-};
 
 const inputClass =
   "mb-3 w-full rounded border border-neutral-light px-3 py-2 focus:border-brand-cyan focus:outline-none focus:ring-2 focus:ring-brand-cyan";
@@ -23,16 +21,22 @@ export default async function ChangePasswordPage({ searchParams }: ChangePasswor
   if (!session || session.kind !== "USUARIO_PROVEEDOR") redirect("/login?tipo=proveedor");
 
   const { error } = await searchParams;
-  const errorMessage = error ? errorMessages[error] : undefined;
+  const t = await get_translator();
+  const errorMessage = is_message_key(es.changePassword.errors, error)
+    ? t(`changePassword.errors.${error}`, { min: minPasswordLength })
+    : undefined;
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-brand-navy px-4">
+    <main className="relative flex min-h-screen items-center justify-center bg-brand-navy px-4">
+      <div className="absolute right-4 top-4">
+        <LanguageToggle />
+      </div>
       <div className="w-full max-w-sm rounded-lg bg-white p-8 shadow-lg">
-        <h1 className="mb-1 text-3xl uppercase text-brand-navy">Cambiar contraseña</h1>
+        <h1 className="mb-1 text-3xl uppercase text-brand-navy">{t("changePassword.title")}</h1>
         <p className="mb-5 text-sm text-neutral-dark">
           {session.mustChangePassword
-            ? "Tu contraseña es temporal: define una nueva para continuar."
-            : "Define una contraseña nueva."}
+            ? t("changePassword.temporary")
+            : t("changePassword.define")}
         </p>
 
         {errorMessage && (
@@ -43,7 +47,7 @@ export default async function ChangePasswordPage({ searchParams }: ChangePasswor
 
         <form action={change_password_action}>
           <label htmlFor="currentPassword" className={labelClass}>
-            Contraseña actual
+            {t("changePassword.current")}
           </label>
           <input
             id="currentPassword"
@@ -54,7 +58,7 @@ export default async function ChangePasswordPage({ searchParams }: ChangePasswor
             className={inputClass}
           />
           <label htmlFor="newPassword" className={labelClass}>
-            Contraseña nueva
+            {t("changePassword.new")}
           </label>
           <input
             id="newPassword"
@@ -64,7 +68,7 @@ export default async function ChangePasswordPage({ searchParams }: ChangePasswor
             className={inputClass}
           />
           <label htmlFor="confirmPassword" className={labelClass}>
-            Confirmar contraseña nueva
+            {t("changePassword.confirm")}
           </label>
           <input
             id="confirmPassword"
@@ -73,14 +77,14 @@ export default async function ChangePasswordPage({ searchParams }: ChangePasswor
             autoComplete="new-password"
             className={inputClass}
           />
-          <SubmitButton className="mt-2 w-full rounded bg-brand-green px-4 py-2 font-bold text-white hover:opacity-90" pendingLabel="Guardando…">
-            Guardar contraseña
+          <SubmitButton className="mt-2 w-full rounded bg-brand-green px-4 py-2 font-bold text-white hover:opacity-90" pendingLabel={t("changePassword.saving")}>
+            {t("changePassword.save")}
           </SubmitButton>
         </form>
 
         <form action={logout_action} className="mt-4 text-center">
           <button type="submit" className="text-sm text-neutral-dark underline hover:text-brand-navy">
-            Salir
+            {t("common.signOut")}
           </button>
         </form>
       </div>

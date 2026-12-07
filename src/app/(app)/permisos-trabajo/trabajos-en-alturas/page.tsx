@@ -3,10 +3,12 @@ import { heightsSlug } from "@/config/trabajos_alturas";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
+import { get_translator } from "@/lib/idioma/idioma";
 import { apply_permit_filters, parse_permit_filters, type PermitListPageProps } from "@/lib/permisos/busqueda";
 
 export default async function HeightsPermitsPage({ searchParams }: PermitListPageProps) {
   const filters = parse_permit_filters(await searchParams);
+  const t = await get_translator();
   const permitType = find_permit_type(heightsSlug);
   const actor = await require_permit_actor();
   const allPermits = filter_permits_for_actor(actor, await get_repositories().permits.list_by_type(heightsSlug)).sort(
@@ -17,16 +19,16 @@ export default async function HeightsPermitsPage({ searchParams }: PermitListPag
   return (
     <PermitListView
       slug={heightsSlug}
-      breadcrumbLabel="Trabajos en alturas"
-      title="Permisos para trabajos en alturas"
+      breadcrumbLabel={t("heights.breadcrumb")}
+      title={t("heights.listTitle")}
       formCode={permitType?.formCode}
-      newLabel="Nuevo permiso"
+      newLabel={t("heights.newLabel")}
       filters={filters}
       permits={permits}
       columns={[
-        { header: "Fecha", render: (permit) => String(permit.fields.date) },
-        { header: "Área de trabajo", render: (permit) => String(permit.fields.workArea) },
-        { header: "Depto. / Compañía", render: (permit) => String(permit.fields.department) },
+        { header: t("heights.columns.date"), render: (permit) => String(permit.fields.date) },
+        { header: t("heights.columns.workArea"), render: (permit) => String(permit.fields.workArea) },
+        { header: t("heights.columns.department"), render: (permit) => String(permit.fields.department) },
       ]}
     />
   );

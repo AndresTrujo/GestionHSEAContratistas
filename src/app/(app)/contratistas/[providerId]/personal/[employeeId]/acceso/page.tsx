@@ -8,6 +8,7 @@ import { build_access_url, create_access_token } from "@/lib/acceso/token_acceso
 import { get_app_base_url } from "@/lib/acceso/url_base";
 import { can_manage_provider, require_provider_access } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface AccessPageProps {
   params: Promise<{ providerId: string; employeeId: string }>;
@@ -23,6 +24,7 @@ export default async function EmployeeAccessPage({ params }: AccessPageProps) {
   const employeeId = Number(rawEmployeeId);
   if (!Number.isSafeInteger(providerId) || !Number.isSafeInteger(employeeId)) notFound();
   const session = await require_provider_access(providerId, employeeId);
+  const t = await get_translator();
 
   const repositories = get_repositories();
   const employee = await repositories.providerEmployees.get_employee(employeeId);
@@ -48,9 +50,9 @@ export default async function EmployeeAccessPage({ params }: AccessPageProps) {
     : null;
 
   const missing = [
-    !employee.active ? "el colaborador está dado de baja" : null,
-    semaphore === "VERDE" ? null : "el semáforo debe estar en verde",
-    photo ? null : "falta su fotografía",
+    !employee.active ? t("contractors.access.missingInactive") : null,
+    semaphore === "VERDE" ? null : t("contractors.access.missingGreen"),
+    photo ? null : t("contractors.access.missingPhoto"),
   ].filter((item): item is string => item !== null);
 
   const canManage = can_manage_provider(session, providerId);
@@ -59,39 +61,41 @@ export default async function EmployeeAccessPage({ params }: AccessPageProps) {
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          ...(session.kind === "EMPLEADO" ? [{ label: "Control de contratistas", href: "/contratistas" }] : []),
-          ...(canManage || session.kind === "EMPLEADO" ? [{ label: "Personal", href: `/contratistas/${providerId}/personal` }] : []),
+          { label: t("nav.home"), href: "/inicio" },
+          ...(session.kind === "EMPLEADO" ? [{ label: t("modules.contratistas.title"), href: "/contratistas" }] : []),
+          ...(canManage || session.kind === "EMPLEADO"
+            ? [{ label: t("contractors.common.staff"), href: `/contratistas/${providerId}/personal` }]
+            : []),
           { label: fullName, href: `/contratistas/${providerId}/personal/${employeeId}/documentos` },
-          { label: "Acceso a planta" },
+          { label: t("contractors.access.title") },
         ]}
       />
-      <h1 className="mb-4 text-4xl uppercase">Acceso a planta</h1>
+      <h1 className="mb-4 text-4xl uppercase">{t("contractors.access.title")}</h1>
 
       {qrImage && photo ? (
         <section className={`${cardClass} mx-auto max-w-sm text-center`}>
           {/* eslint-disable-next-line @next/next/no-img-element -- la foto sale de una ruta protegida con sesión */}
           <img
             src={`/api/colaboradores/${employeeId}/foto`}
-            alt={`Fotografía de ${fullName}`}
+            alt={t("contractors.common.photoOf", { name: fullName })}
             className="mx-auto mb-3 h-48 w-40 rounded border border-neutral-light object-cover"
           />
           <h2 className="text-2xl uppercase">{fullName}</h2>
           <p className="text-neutral-dark">{employee.jobTitle}</p>
           <p className="mb-3 font-bold text-brand-navy">{provider?.name}</p>
           <p className="mb-2 text-sm">
-            Semáforo: <SemaphoreBadge semaphore={semaphore} />
+            {t("contractors.access.semaphoreLabel")} <SemaphoreBadge semaphore={semaphore} />
           </p>
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen generada en el servidor (data URL) */}
-          <img src={qrImage} alt="Código QR de acceso a planta" className="mx-auto h-64 w-64" />
+          <img src={qrImage} alt={t("contractors.access.qrAlt")} className="mx-auto h-64 w-64" />
           <p className="mt-2 text-xs text-neutral-dark">
-            Muéstralo en la caseta de vigilancia. Si tu semáforo cambia de verde, el QR dejará de servir aunque lo tengas guardado.
+            {t("contractors.access.qrHint")}
           </p>
         </section>
       ) : (
         <section className={cardClass}>
           <p role="alert" className="text-sm text-red-700">
-            Aún no se puede generar la pantalla de acceso: {missing.join("; ")}.
+            {t("contractors.access.cannotGenerate", { reasons: missing.join("; ") })}
           </p>
         </section>
       )}
@@ -101,7 +105,7 @@ export default async function EmployeeAccessPage({ params }: AccessPageProps) {
           href={`/contratistas/${providerId}/personal/${employeeId}/documentos`}
           className="font-bold text-brand-navy underline"
         >
-          Volver a la ficha
+          {t("contractors.access.backToRecord")}
         </Link>
       </p>
     </>

@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 
 interface ServerErrorAlertProps {
   count: number;
@@ -15,6 +16,7 @@ interface ServerErrorAlertProps {
  * navegador y vuelve a aparecer si el número de errores cambia.
  */
 export function ServerErrorAlert({ count, windowHours, showLink = false }: ServerErrorAlertProps) {
+  const t = useTranslations("admin.serverErrorAlert");
   const storageKey = `hsea_server_error_alert_${count}`;
   const [hidden, set_hidden] = useState(false);
 
@@ -44,20 +46,17 @@ export function ServerErrorAlert({ count, windowHours, showLink = false }: Serve
     >
       <span aria-hidden="true" className="text-lg font-bold leading-none">✕</span>
       <p className="flex-1">
-        <strong>
-          Hubo {count} error{count === 1 ? "" : "es"} del servidor
-        </strong>{" "}
-        en las últimas {windowHours} horas.{" "}
+        {t.rich("message", { count, hours: windowHours, strong: (chunks) => <strong>{chunks}</strong> })}{" "}
         {showLink && (
           <Link href="/administracion/registro-servidor" className="font-bold underline">
-            Ver el registro
+            {t("viewLog")}
           </Link>
         )}
       </p>
       <button
         type="button"
         onClick={dismiss}
-        aria-label="Ocultar aviso"
+        aria-label={t("dismiss")}
         className="-my-2 -mr-2 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-lg text-lg font-bold hover:bg-red-100"
       >
         ×

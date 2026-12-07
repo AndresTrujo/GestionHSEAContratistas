@@ -20,12 +20,19 @@ import {
   hotWorkValidityHours,
   get_executors,
 } from "@/config/trabajos_calientes";
+import type { ChecklistAnswer } from "@/config/trabajos_calientes";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { can_access_permit, can_edit_permit, require_permit_actor } from "@/lib/permisos/actor";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { executorErrorMessages, load_executor_options } from "@/lib/permisos/ejecutantes";
+import { load_executor_options } from "@/lib/permisos/ejecutantes";
+import { es } from "@/config/mensajes/es";
+import { get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { create_hot_work_permit } from "@/lib/permisos/trabajos_calientes_acciones";
 import { update_hot_work_permit } from "@/lib/permisos/edicion_permisos_acciones";
+
+/** Respuestas de la lista (SI / NO / N/A), en el orden del formato; su texto se traduce en `hotWork.answers`. */
+const checklistAnswers = Object.keys(checklistAnswerLabels) as ChecklistAnswer[];
 
 interface NewHotWorkPageProps {
   searchParams: Promise<{ error?: string; editar?: string }>;
@@ -35,6 +42,7 @@ export default async function NewHotWorkPermitPage({
   searchParams,
 }: NewHotWorkPageProps) {
   const { error, editar } = await searchParams;
+  const t = await get_translator();
   const actor = await require_permit_actor();
   const editingPermit = editar ? await get_repositories().permits.get_by_id(editar) : null;
   if (editar && (!editingPermit || editingPermit.permitTypeSlug !== hotWorkSlug || !can_access_permit(actor, editingPermit) || !(await can_edit_permit(actor, editingPermit)))) notFound();
@@ -43,57 +51,59 @@ export default async function NewHotWorkPermitPage({
   const executorOptions = await load_executor_options(actor);
   const today = get_today_mx();
   const permitType = find_permit_type(hotWorkSlug);
+  // Errores de ejecutantes y de participantes (antes `executorErrorMessages`); `incomplete` es propio del formulario.
+  const executorError = is_message_key(es.executors.errors, error)
+    ? t(`executors.errors.${error}`)
+    : is_message_key(es.participantErrors, error)
+      ? t(`participantErrors.${error}`)
+      : undefined;
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
-          { label: "Trabajos calientes", href: `/permisos-trabajo/${hotWorkSlug}` },
-          { label: editingPermit ? `Editar ${String(editingPermit.fields.folio)}` : "Nuevo" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
+          { label: t("hotWork.breadcrumb"), href: `/permisos-trabajo/${hotWorkSlug}` },
+          { label: editingPermit ? t("hotWork.form.editBreadcrumb", { folio: String(editingPermit.fields.folio) }) : t("hotWork.form.newBreadcrumb") },
         ]}
       />
       <PageHeader
-        title={editingPermit ? `Editar permiso · ${String(editingPermit.fields.folio)}` : "Permiso para trabajos calientes"}
+        title={editingPermit ? t("hotWork.form.editTitle", { folio: String(editingPermit.fields.folio) }) : t("hotWork.form.title")}
         eyebrow={
           permitType && (
             <span className="rounded-full bg-neutral-light/40 px-2.5 py-0.5 text-xs font-bold text-brand-navy">{permitType.formCode}</span>
           )
         }
-        subtitle={`Cubre únicamente el área específica y debe mantenerse en un lugar visible en el lugar de trabajo. Válido por ${hotWorkValidityHours} horas.`}
+        subtitle={t("hotWork.form.subtitle", { hours: hotWorkValidityHours })}
       />
 
-      {error === "incomplete" && (
-        <FormAlert>
-          Completa todos los campos, indica al menos una persona ejecutora y una actividad, y responde toda la lista de verificación.
-        </FormAlert>
-      )}
-      {error && executorErrorMessages[error] && <FormAlert>{executorErrorMessages[error]}</FormAlert>}
+      {error === "incomplete" && <FormAlert>{t("hotWork.form.errorIncomplete")}</FormAlert>}
+      {executorError && <FormAlert>{executorError}</FormAlert>}
 
       <form action={editingPermit ? update_hot_work_permit : create_hot_work_permit} className="space-y-6">
         {editingPermit && <input type="hidden" name="permitId" value={editingPermit.id} />}
-        <SectionCard step={1} title="Datos generales" description="Quién solicita el permiso, dónde y qué se va a hacer.">
+        <SectionCard step={1} title={t("hotWork.form.generalTitle")} description={t("hotWork.form.generalDescription")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <PermitAreaField initialArea={editingPermit?.area ?? null} />
             <RequesterUnitField name="department" initialValue={editingPermit ? String(editingPermit.fields.department ?? "") : undefined} />
-            <PermitField label="Fecha" name="date" type="date" defaultValue={String(editingPermit?.fields.date ?? today)} />
-            <PermitField label="Área de trabajo o espacio" name="workArea" defaultValue={String(editingPermit?.fields.workArea ?? "")} />
-            <PermitField label="Solicitante" name="requesterName" defaultValue={String(editingPermit?.fields.requesterName ?? "")} />
-            <PermitField label="Puesto del solicitante" name="requesterPosition" defaultValue={String(editingPermit?.fields.requesterPosition ?? "")} />
-            <PermitField label="Descripción del trabajo" name="description" rows={3} wide defaultValue={String(editingPermit?.fields.description ?? "")} />
+            <PermitField label={t("hotWork.form.date")} name="date" type="date" defaultValue={String(editingPermit?.fields.date ?? today)} />
+            <PermitField label={t("hotWork.form.workArea")} name="workArea" defaultValue={String(editingPermit?.fields.workArea ?? "")} />
+            <PermitField label={t("hotWork.form.requesterName")} name="requesterName" defaultValue={String(editingPermit?.fields.requesterName ?? "")} />
+            <PermitField label={t("hotWork.form.requesterPosition")} name="requesterPosition" defaultValue={String(editingPermit?.fields.requesterPosition ?? "")} />
+            <PermitField label={t("hotWork.form.description")} name="description" rows={3} wide defaultValue={String(editingPermit?.fields.description ?? "")} />
           </div>
         </SectionCard>
 
-        <SectionCard step={2} title="Personas que ejecutan" description="Quienes realizarán el trabajo en caliente.">
-          {editingPermit && <div className="mb-4 rounded-xl border border-neutral-light p-4"><p className="mb-2 text-sm font-bold text-brand-navy">Ejecutantes actuales (se conservan)</p><ol className="list-decimal pl-5 text-sm">{existingExecutors.map((name, index) => <li key={index}>{name}</li>)}</ol></div>}
-          {editingPermit && <p className="mb-3 text-sm text-neutral-dark">Los ejecutantes actuales y sus firmas no se modificarán. Agrega únicamente personas nuevas.</p>}
+        <SectionCard step={2} title={t("hotWork.form.executorsTitle")} description={t("hotWork.form.executorsDescription")}>
+          {editingPermit && <div className="mb-4 rounded-xl border border-neutral-light p-4"><p className="mb-2 text-sm font-bold text-brand-navy">{t("executors.currentTitle")}</p><ol className="list-decimal pl-5 text-sm">{existingExecutors.map((name, index) => <li key={index}>{name}</li>)}</ol></div>}
+          {editingPermit && <p className="mb-3 text-sm text-neutral-dark">{t("executors.currentHint")}</p>}
           <ExecutorFields options={executorOptions} maxExecutors={hotWorkMaxExecutors} requiredWorkType={"CALIENTES"} startPosition={executorOffset} initialProviderId={editingPermit?.providerId ?? null} requireExecutor={!editingPermit} />
         </SectionCard>
 
-        <SectionCard step={3} title="Tipo de trabajo y horario" description="Marca todas las actividades que apliquen.">
+        <SectionCard step={3} title={t("hotWork.form.activitiesTitle")} description={t("hotWork.form.activitiesDescription")}>
           <fieldset className="mb-5">
-            <legend className="sr-only">Tipo de trabajo</legend>
+            <legend className="sr-only">{t("hotWork.form.activitiesLegend")}</legend>
             <div className="flex flex-wrap gap-3">
               {hotWorkActivities.map((activity) => (
                 <label
@@ -101,47 +111,47 @@ export default async function NewHotWorkPermitPage({
                   className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-light px-3 text-sm sm:min-h-10"
                 >
                   <input type="checkbox" name="activities" value={activity.slug} defaultChecked={String(editingPermit?.fields.activities ?? "").split(",").includes(activity.slug)} className="h-4 w-4" />
-                  {activity.label}
+                  {t(`hotWork.activities.${activity.slug}`)}
                 </label>
               ))}
             </div>
           </fieldset>
           <div className="grid gap-4 sm:grid-cols-2">
-            <PermitField label="Hora de inicio del trabajo" name="startTime" type="time" defaultValue={String(editingPermit?.fields.startTime ?? "")} />
-            <PermitField label="Hora de terminación del trabajo" name="endTime" type="time" defaultValue={String(editingPermit?.fields.endTime ?? "")} />
+            <PermitField label={t("hotWork.form.startTime")} name="startTime" type="time" defaultValue={String(editingPermit?.fields.startTime ?? "")} />
+            <PermitField label={t("hotWork.form.endTime")} name="endTime" type="time" defaultValue={String(editingPermit?.fields.endTime ?? "")} />
           </div>
           <label className="mt-5 flex items-start gap-3 rounded-xl border border-neutral-light p-4 text-sm">
             <input type="checkbox" name="requiresTfsWorkSignature" defaultChecked={editingPermit?.fields.requiresTfsWorkSignature !== false} className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
-              <span className="block font-bold text-brand-navy">¿Se requiere la firma del Responsable del trabajo?</span>
-              <span className="mt-1 block text-neutral-dark">Si no se requiere, el campo de firma quedará deshabilitado y no será necesario para autorizar el permiso.</span>
+              <span className="block font-bold text-brand-navy">{t("hotWork.form.tfsSignatureQuestion")}</span>
+              <span className="mt-1 block text-neutral-dark">{t("hotWork.form.tfsSignatureHint")}</span>
             </span>
           </label>
         </SectionCard>
 
         <SectionCard
           step={4}
-          title="Lista de verificación"
-          description="El permiso se autoriza únicamente cuando se haya validado la lista de verificación. Todas las preguntas son obligatorias."
+          title={t("hotWork.form.checklistTitle")}
+          description={t("hotWork.form.checklistDescription")}
         >
           <div className="space-y-4">
             {hotWorkChecklist.map((group) => (
               <fieldset key={group.title} className="rounded-xl border border-neutral-light p-4">
-                <legend className="px-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{group.title}</legend>
+                <legend className="px-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t(`hotWork.checklistGroups.${group.items[0].number}`)}</legend>
                 <ul className="divide-y divide-neutral-light/60">
                   {group.items.map((item) => (
                     <li key={item.number} className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm">
                       <span className="flex-1 basis-64">
-                        {item.number}. {item.text}
+                        {item.number}. {t(`hotWork.checklist.${item.number}`)}
                       </span>
                       <span className="flex gap-2">
-                        {Object.entries(checklistAnswerLabels).map(([value, label]) => (
+                        {checklistAnswers.map((value) => (
                           <label
                             key={value}
                             className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-light px-3 has-[:checked]:border-brand-navy has-[:checked]:bg-brand-navy has-[:checked]:text-white sm:min-h-10"
                           >
                             <input type="radio" name={get_checklist_field(item.number)} value={value} required defaultChecked={editingPermit?.fields[get_checklist_field(item.number)] === value} className="h-4 w-4" />
-                            {label}
+                            {t(`hotWork.answers.${value}`)}
                           </label>
                         ))}
                       </span>
@@ -154,13 +164,11 @@ export default async function NewHotWorkPermitPage({
         </SectionCard>
 
         <p className="rounded-xl border border-neutral-light bg-neutral-light/20 px-4 py-3 text-sm">
-          Se han verificado las condiciones de este permiso por lo cual se garantiza que el área ha sido inspeccionada y se encuentra
-          libre de riesgo. Se concede el permiso para realizar un solo trabajo en caliente y se verifica que el ejecutor está calificado,
-          conoce los riesgos y cuenta con el equipo de protección personal. Las firmas se registran después de crear el permiso.
+          {t("hotWork.form.declaration")}
         </p>
 
-        <SubmitButton className={`${primaryButtonClass} px-8`} pendingLabel={editingPermit ? "Guardando…" : "Creando…"}>
-          {editingPermit ? "Guardar cambios" : "Crear permiso"}
+        <SubmitButton className={`${primaryButtonClass} px-8`} pendingLabel={editingPermit ? t("hotWork.form.saving") : t("hotWork.form.creating")}>
+          {editingPermit ? t("hotWork.form.save") : t("hotWork.form.create")}
         </SubmitButton>
       </form>
     </>

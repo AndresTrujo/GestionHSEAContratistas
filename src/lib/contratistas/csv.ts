@@ -66,17 +66,21 @@ const headerAliases: Record<string, string[]> = {
   workTypes: ["trabajos", "trabajos_especificos", "trabajos_especiales"],
 };
 
+/** Código del problema de formato del archivo, para mostrar el mensaje en el idioma de la pantalla. */
+export type CsvErrorCode = "empty" | "missing_columns" | "too_many_rows";
+
 export interface ParsedEmployees {
   rows: NewProviderEmployeeInput[];
   /** Problemas de formato del archivo completo (no de un renglón). */
   error: string | null;
+  errorCode: CsvErrorCode | null;
 }
 
 /** Convierte el CSV en altas de colaboradores. Columnas: nombre, segundo_nombre, apellido_paterno, apellido_materno, curp, nss, puesto, trabajos (opcional: CALIENTES, ALTURAS, CONFINADOS separados por espacio, | o ;). */
 export function parse_employees_csv(text: string): ParsedEmployees {
   const table = parse_csv(text);
   const header = table[0];
-  if (!header) return { rows: [], error: "El archivo está vacío" };
+  if (!header) return { rows: [], error: "El archivo está vacío", errorCode: "empty" };
 
   const columns = header.map(normalize_header);
   const find_column = (field: string): number =>
@@ -88,10 +92,11 @@ export function parse_employees_csv(text: string): ParsedEmployees {
     return {
       rows: [],
       error: "Faltan columnas: el encabezado debe incluir nombre, apellido_paterno, curp, nss y puesto.",
+      errorCode: "missing_columns",
     };
   }
   if (table.length - 1 > maxImportRows) {
-    return { rows: [], error: `El archivo tiene más de ${maxImportRows} renglones; divídelo en partes.` };
+    return { rows: [], error: `El archivo tiene más de ${maxImportRows} renglones; divídelo en partes.`, errorCode: "too_many_rows" };
   }
 
   const cell = (row: string[], field: string): string => {
@@ -116,5 +121,5 @@ export function parse_employees_csv(text: string): ParsedEmployees {
       workTypes: workTypes as WorkTypeCode[],
     };
   });
-  return { rows, error: null };
+  return { rows, error: null, errorCode: null };
 }

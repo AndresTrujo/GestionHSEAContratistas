@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
 import { TfsEmployeePicker } from "./TfsEmployeePicker";
@@ -19,26 +20,27 @@ export function StopPeopleFields({ options }: StopPeopleFieldsProps) {
   const [observedKind, set_observed_kind] = useState<ObservedKind>("TFS");
   const [providerId, set_provider_id] = useState("");
   const provider = options.providers.find((item) => String(item.id) === providerId);
+  const t = useTranslations();
 
   return (
     <div className="grid gap-4 sm:grid-cols-2">
       <div>
-        <label htmlFor="observerEmployee" className={labelClass}>Observador (TFS)</label>
+        <label htmlFor="observerEmployee" className={labelClass}>{t("stop.people.observer")}</label>
         <TfsEmployeePicker id="observerEmployee" name="observerEmployee" required />
       </div>
       <div>
-        <label htmlFor="supervisorEmployee" className={labelClass}>Supervisor (TFS)</label>
+        <label htmlFor="supervisorEmployee" className={labelClass}>{t("stop.people.supervisor")}</label>
         <TfsEmployeePicker id="supervisorEmployee" name="supervisorEmployee" required />
       </div>
 
       <fieldset className="sm:col-span-2">
-        <legend className={labelClass}>Observado</legend>
+        <legend className={labelClass}>{t("stop.people.observed")}</legend>
         <input type="hidden" name="observedKind" value={observedKind} />
         <div className="mb-3 flex flex-wrap gap-2">
           {(
             [
-              { value: "TFS", label: "Empleado TFS" },
-              { value: "PROVEEDOR", label: "Colaborador de proveedor" },
+              { value: "TFS", label: t("stop.people.tfsEmployee") },
+              { value: "PROVEEDOR", label: t("stop.people.providerWorker") },
             ] as const
           ).map((item) => (
             <label
@@ -63,7 +65,7 @@ export function StopPeopleFields({ options }: StopPeopleFieldsProps) {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
-              <label htmlFor="observedProviderId" className={labelClass}>Proveedor</label>
+              <label htmlFor="observedProviderId" className={labelClass}>{t("stop.people.provider")}</label>
               <select
                 id="observedProviderId"
                 name="observedProviderId"
@@ -72,14 +74,14 @@ export function StopPeopleFields({ options }: StopPeopleFieldsProps) {
                 onChange={(event) => set_provider_id(event.target.value)}
                 className={inputClass}
               >
-                <option value="">Elige un proveedor</option>
+                <option value="">{t("stop.people.chooseProvider")}</option>
                 {options.providers.map((item) => (
                   <option key={item.id} value={item.id}>{item.name}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label htmlFor="observedStaff" className={labelClass}>Colaborador</label>
+              <label htmlFor="observedStaff" className={labelClass}>{t("stop.people.worker")}</label>
               <select
                 key={providerId}
                 id="observedStaff"
@@ -89,11 +91,11 @@ export function StopPeopleFields({ options }: StopPeopleFieldsProps) {
                 disabled={!provider}
                 className={inputClass}
               >
-                <option value="">{provider ? "Elige un colaborador" : "Primero elige un proveedor"}</option>
+                <option value="">{provider ? t("stop.people.chooseWorker") : t("stop.people.chooseProviderFirst")}</option>
                 {provider?.staff.map((member) => (
                   <option key={member.id} value={member.id} disabled={member.semaphore !== "VERDE"}>
                     {member.name}
-                    {member.semaphore !== "VERDE" ? ` — semáforo ${member.semaphore ? member.semaphore.toLowerCase() : "sin datos"}` : ""}
+                    {member.semaphore !== "VERDE" ? ` — ${t("permits.participants.semaphore", { color: member.semaphore ?? "none" })}` : ""}
                   </option>
                 ))}
               </select>

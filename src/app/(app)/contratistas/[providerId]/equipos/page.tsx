@@ -14,11 +14,13 @@ import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { equipmentCategories, equipmentTypes, format_equipment_type } from "@/config/tipos_equipo";
+import { equipmentCategories, equipmentTypes } from "@/config/tipos_equipo";
 import type { Semaphore } from "@/domain/contratistas";
 import { add_equipment_action } from "@/lib/contratistas/acciones";
+import { get_equipment_type_label } from "@/lib/contratistas/textos";
 import { can_manage_provider, require_provider_access } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface ProviderEquipmentPageProps {
   params: Promise<{ providerId: string }>;
@@ -27,11 +29,11 @@ interface ProviderEquipmentPageProps {
 
 const semaphoreFilters: Semaphore[] = ["VERDE", "AMARILLO", "ROJO"];
 
-const summaryStyle: Record<"TODOS" | Semaphore, { label: string; accent: string }> = {
-  TODOS: { label: "Todos", accent: "border-t-brand-navy" },
-  VERDE: { label: "Verde", accent: "border-t-brand-green" },
-  AMARILLO: { label: "Amarillo", accent: "border-t-yellow-400" },
-  ROJO: { label: "Rojo", accent: "border-t-red-600" },
+const summaryStyle: Record<"TODOS" | Semaphore, { accent: string }> = {
+  TODOS: { accent: "border-t-brand-navy" },
+  VERDE: { accent: "border-t-brand-green" },
+  AMARILLO: { accent: "border-t-yellow-400" },
+  ROJO: { accent: "border-t-red-600" },
 };
 
 export default async function ProviderEquipmentPage({ params, searchParams }: ProviderEquipmentPageProps) {
@@ -39,6 +41,7 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
   const providerId = Number(rawProviderId);
   if (!Number.isSafeInteger(providerId)) notFound();
   const session = await require_provider_access(providerId);
+  const t = await get_translator();
 
   const query = await searchParams;
   const rawFilter = Array.isArray(query.semaforo) ? query.semaforo[0] : query.semaforo;
@@ -57,7 +60,12 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
     semaphore: semaphores[index]?.semaphore ?? null,
     pending: semaphores[index]?.requirements.filter((requirement) => requirement.status !== "APROBADO").length ?? 0,
     details: [item.brand, item.model, item.description].filter(Boolean).join(" · "),
-    identification: [item.serialNumber && `Serie ${item.serialNumber}`, item.plates && `Placas ${item.plates}`].filter(Boolean).join(" · "),
+    identification: [
+      item.serialNumber && t("contractors.equipment.serial", { value: item.serialNumber }),
+      item.plates && t("contractors.equipment.plates", { value: item.plates }),
+    ]
+      .filter(Boolean)
+      .join(" · "),
   }));
   const counts: Record<"TODOS" | Semaphore, number> = {
     TODOS: rows.length,
@@ -72,29 +80,26 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          ...(session.kind === "EMPLEADO" ? [{ label: "Control de contratistas", href: "/contratistas" }] : []),
+          { label: t("nav.home"), href: "/inicio" },
+          ...(session.kind === "EMPLEADO" ? [{ label: t("modules.contratistas.title"), href: "/contratistas" }] : []),
           { label: provider.name },
-          { label: "Equipos motorizados" },
+          { label: t("contractors.common.equipment") },
         ]}
       />
       <PageHeader
-        title="Equipos motorizados"
+        title={t("contractors.common.equipment")}
         subtitle={provider.name}
         actions={
           <Link href={`/contratistas/${providerId}/personal`} className={secondaryButtonClass}>
-            Ver personal
+            {t("contractors.common.viewStaff")}
           </Link>
         }
       />
-      <p className="mb-6 max-w-3xl text-sm text-neutral-dark">
-        Grúas, montacargas y demás equipo motorizado que usará el proveedor: cada uno debe tener aprobados su certificado de
-        calidad, programa de mantenimiento, póliza de seguro, verificación vehicular y tenencia vehicular.
-      </p>
+      <p className="mb-6 max-w-3xl text-sm text-neutral-dark">{t("contractors.equipment.intro")}</p>
 
       <section aria-labelledby="titulo-equipos" className="mb-6">
         <h2 id="titulo-equipos" className="sr-only">
-          Listado de equipos
+          {t("contractors.equipment.listHeading")}
         </h2>
 
         <ul className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -111,7 +116,9 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
                   }`}
                 >
                   <span className="block text-3xl font-bold text-brand-navy">{counts[key]}</span>
-                  <span className="text-sm text-neutral-dark">{summaryStyle[key].label}</span>
+                  <span className="text-sm text-neutral-dark">
+                    {key === "TODOS" ? t("contractors.common.all") : t(`contractors.semaphore.labels.${key}`)}
+                  </span>
                 </Link>
               </li>
             );
@@ -120,7 +127,7 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
 
         {visibleRows.length === 0 ? (
           <p className={`${cardClass} text-sm text-neutral-dark`}>
-            {equipment.length === 0 ? "Aún no hay equipos motorizados registrados." : "Ningún equipo coincide con el filtro."}
+            {equipment.length === 0 ? t("contractors.equipment.empty") : t("contractors.equipment.noMatch")}
           </p>
         ) : (
           <>
@@ -130,16 +137,21 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
                 <li key={item.id} className="rounded-xl border border-neutral-light bg-white p-4 shadow-sm">
                   <div className="mb-2 flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-bold">{format_equipment_type(item.equipmentType)}</p>
+                      <p className="font-bold">{get_equipment_type_label(t, item.equipmentType)}</p>
                       {details && <p className="text-sm text-neutral-dark">{details}</p>}
                     </div>
-                    {item.active ? <SemaphoreBadge semaphore={semaphore} /> : <span className="text-xs text-red-700">Baja</span>}
+                    {item.active ? (
+                      <SemaphoreBadge semaphore={semaphore} />
+                    ) : (
+                      <span className="text-xs text-red-700">{t("contractors.equipment.inactiveShort")}</span>
+                    )}
                   </div>
                   <p className="mb-3 text-xs text-neutral-dark">
-                    {identification || "Sin identificación"} · {pending === 0 ? "Documentación al corriente" : `${pending} pendiente${pending === 1 ? "" : "s"}`}
+                    {identification || t("contractors.equipment.noIdentification")} ·{" "}
+                    {pending === 0 ? t("contractors.common.documentsUpToDate") : t("contractors.common.pendingCount", { count: pending })}
                   </p>
                   <Link href={`${basePath}/${item.id}/documentos`} className={`${secondaryButtonClass} w-full`}>
-                    Abrir ficha
+                    {t("contractors.common.openRecord")}
                   </Link>
                 </li>
               ))}
@@ -148,37 +160,41 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
             {/* Pantallas medianas y grandes: tabla. */}
             <div className="hidden overflow-x-auto rounded-xl border border-neutral-light bg-white shadow-sm md:block">
               <table className={tableClass}>
-                <caption className="sr-only">Equipos motorizados del proveedor con su semáforo y documentos pendientes</caption>
+                <caption className="sr-only">{t("contractors.equipment.caption")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col" className={thClass}>Equipo</th>
-                    <th scope="col" className={thClass}>Identificación</th>
-                    <th scope="col" className={thClass}>Semáforo</th>
-                    <th scope="col" className={thClass}>Documentos</th>
-                    <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
+                    <th scope="col" className={thClass}>{t("contractors.equipment.colEquipment")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.common.identification")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.common.semaphore")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.common.documents")}</th>
+                    <th scope="col" className={thClass}><span className="sr-only">{t("contractors.common.actions")}</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {visibleRows.map(({ item, semaphore, pending, details, identification }) => (
                     <tr key={item.id} className="hover:bg-neutral-light/10">
                       <td className={tdClass}>
-                        <span className="font-bold">{format_equipment_type(item.equipmentType)}</span>
+                        <span className="font-bold">{get_equipment_type_label(t, item.equipmentType)}</span>
                         {details && <span className="block text-xs text-neutral-dark">{details}</span>}
                       </td>
                       <td className={tdClass}>{identification || <span className="text-neutral-dark">—</span>}</td>
                       <td className={tdClass}>
-                        {item.active ? <SemaphoreBadge semaphore={semaphore} /> : <span className="text-xs text-red-700">Baja</span>}
+                        {item.active ? (
+                          <SemaphoreBadge semaphore={semaphore} />
+                        ) : (
+                          <span className="text-xs text-red-700">{t("contractors.equipment.inactiveShort")}</span>
+                        )}
                       </td>
                       <td className={tdClass}>
                         {pending === 0 ? (
-                          <span className="font-bold text-brand-green">Al corriente</span>
+                          <span className="font-bold text-brand-green">{t("contractors.common.upToDate")}</span>
                         ) : (
-                          <span>{pending} pendiente{pending === 1 ? "" : "s"}</span>
+                          <span>{t("contractors.common.pendingCount", { count: pending })}</span>
                         )}
                       </td>
                       <td className={`${tdClass} text-right`}>
                         <Link href={`${basePath}/${item.id}/documentos`} className={secondaryButtonClass}>
-                          Abrir ficha
+                          {t("contractors.common.openRecord")}
                         </Link>
                       </td>
                     </tr>
@@ -191,47 +207,47 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
       </section>
 
       {canManage && (
-        <DisclosureCard title="Agregar equipo motorizado" description="Después de agregarlo, sube sus documentos desde su ficha. Equipos: certificado de operación segura y seguro vigente. Unidades: tarjeta de circulación, seguro vigente y verificación.">
-          <AdminForm action={add_equipment_action} submitLabel="Agregar equipo" className="space-y-5">
+        <DisclosureCard title={t("contractors.equipment.addTitle")} description={t("contractors.equipment.addDescription")}>
+          <AdminForm action={add_equipment_action} submitLabel={t("contractors.equipment.addSubmit")} className="space-y-5">
             <input type="hidden" name="providerId" value={providerId} />
             <fieldset className="grid gap-3 sm:grid-cols-2">
-              <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">Equipo</legend>
+              <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.equipment.legendEquipment")}</legend>
               <div>
-                <label htmlFor="equipmentType" className={labelClass}>Tipo de equipo</label>
+                <label htmlFor="equipmentType" className={labelClass}>{t("contractors.equipment.type")}</label>
                 <select id="equipmentType" name="equipmentType" required defaultValue="" className={inputClass}>
-                  <option value="" disabled>Elige un tipo</option>
+                  <option value="" disabled>{t("contractors.equipment.chooseType")}</option>
                   {equipmentCategories.map((category) => (
-                    <optgroup key={category.code} label={category.label}>
+                    <optgroup key={category.code} label={t(`contractors.equipmentCategories.${category.code}`)}>
                       {equipmentTypes
                         .filter((type) => type.category === category.code)
                         .map((type) => (
-                          <option key={type.code} value={type.code}>{type.label}</option>
+                          <option key={type.code} value={type.code}>{t(`contractors.equipmentTypes.${type.code}`)}</option>
                         ))}
                     </optgroup>
                   ))}
                 </select>
               </div>
               <div>
-                <label htmlFor="description" className={labelClass}>Descripción (opcional)</label>
+                <label htmlFor="description" className={labelClass}>{t("contractors.equipment.description")}</label>
                 <input id="description" name="description" className={inputClass} />
               </div>
               <div>
-                <label htmlFor="brand" className={labelClass}>Marca (opcional)</label>
+                <label htmlFor="brand" className={labelClass}>{t("contractors.equipment.brand")}</label>
                 <input id="brand" name="brand" className={inputClass} />
               </div>
               <div>
-                <label htmlFor="model" className={labelClass}>Modelo (opcional)</label>
+                <label htmlFor="model" className={labelClass}>{t("contractors.equipment.model")}</label>
                 <input id="model" name="model" className={inputClass} />
               </div>
             </fieldset>
             <fieldset className="grid gap-3 sm:grid-cols-2">
-              <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">Identificación</legend>
+              <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.common.identification")}</legend>
               <div>
-                <label htmlFor="serialNumber" className={labelClass}>Número de serie (opcional)</label>
+                <label htmlFor="serialNumber" className={labelClass}>{t("contractors.equipment.serialNumber")}</label>
                 <input id="serialNumber" name="serialNumber" className={inputClass} />
               </div>
               <div>
-                <label htmlFor="plates" className={labelClass}>Placas (opcional)</label>
+                <label htmlFor="plates" className={labelClass}>{t("contractors.equipment.platesLabel")}</label>
                 <input id="plates" name="plates" className={inputClass} />
               </div>
             </fieldset>

@@ -186,14 +186,6 @@ export function get_confined_executors(permit: WorkPermit): string[] {
   return executors;
 }
 
-export function get_confined_selected(permit: WorkPermit, key: ConfinedRiskKey): string[] {
-  const category = confinedRiskCategories.find((item) => item.key === key);
-  const slugs = String(permit.fields[key] ?? "").split(",");
-  return (category?.items ?? [])
-    .filter((item) => slugs.includes(item.slug))
-    .map((item) => item.label);
-}
-
 /** La vigencia de 8 horas corre desde la última firma de autorización. */
 export function get_confined_valid_until(permit: WorkPermit): Date | null {
   const times = confinedApprovalSignatures.map(

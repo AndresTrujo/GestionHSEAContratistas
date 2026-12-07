@@ -5,6 +5,7 @@ import { get_file_storage } from "@/lib/almacenamiento/almacenamiento";
 import { detect_file_type } from "@/lib/almacenamiento/tipo_archivo";
 import { ValidationError } from "@/lib/data/errores";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 
 export const maxPhotoBytes = 5 * 1024 * 1024;
@@ -18,13 +19,14 @@ export async function upload_employee_photo(
   file: File,
   actor: ActorIdentity,
 ): Promise<EmployeePhoto> {
-  if (file.size <= 0) throw new ValidationError("Selecciona una fotografía");
-  if (file.size > maxPhotoBytes) throw new ValidationError(`La fotografía excede ${maxPhotoBytes / 1024 / 1024} MB`);
+  const t = await get_translator();
+  if (file.size <= 0) throw new ValidationError(t("contractors.actions.selectPhoto"));
+  if (file.size > maxPhotoBytes) throw new ValidationError(t("contractors.fileErrors.photoTooLarge", { mb: maxPhotoBytes / 1024 / 1024 }));
 
   const data = Buffer.from(await file.arrayBuffer());
   const detected = detect_file_type(data);
   if (!detected || detected.mimeType === "application/pdf") {
-    throw new ValidationError("Formato no permitido: sube una imagen JPG o PNG");
+    throw new ValidationError(t("contractors.fileErrors.photoFormat"));
   }
 
   const storagePath = `fotos/empleados/${employeeId}/${randomUUID()}.${detected.extension}`;

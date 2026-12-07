@@ -12,19 +12,20 @@ import {
 } from "@/components/administracion/estilos";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { format_contractor_type } from "@/config/tipos_contratista";
 import type { Provider, ProviderStatus } from "@/domain/contratistas";
 import { get_session } from "@/lib/auth/sesion";
+import { get_contractor_type_label } from "@/lib/contratistas/textos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface ContractorsPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-const statusStyle: Record<ProviderStatus, { label: string; className: string }> = {
-  ACTIVO: { label: "Activo", className: "bg-green-50 text-green-900 ring-brand-green" },
-  PENDIENTE_VALIDACION: { label: "Pendiente de validación", className: "bg-yellow-50 text-yellow-900 ring-yellow-400" },
-  SUSPENDIDO: { label: "Suspendido", className: "bg-red-50 text-red-800 ring-red-300" },
+const statusStyle: Record<ProviderStatus, { className: string }> = {
+  ACTIVO: { className: "bg-green-50 text-green-900 ring-brand-green" },
+  PENDIENTE_VALIDACION: { className: "bg-yellow-50 text-yellow-900 ring-yellow-400" },
+  SUSPENDIDO: { className: "bg-red-50 text-red-800 ring-red-300" },
 };
 
 const statusFilters: ProviderStatus[] = ["ACTIVO", "PENDIENTE_VALIDACION", "SUSPENDIDO"];
@@ -47,14 +48,15 @@ interface ProviderSummary {
 }
 
 /** Barra apilada verde/amarillo/rojo del personal; el texto equivalente va en el aria-label y en los números. */
-function SemaphoreBar({ summary }: { summary: ProviderSummary }) {
-  if (summary.total === 0) return <span className="text-xs text-neutral-dark">Sin personal</span>;
+async function SemaphoreBar({ summary }: { summary: ProviderSummary }) {
+  const t = await get_translator();
+  if (summary.total === 0) return <span className="text-xs text-neutral-dark">{t("contractors.list.noStaff")}</span>;
   const part = (count: number) => `${(count / summary.total) * 100}%`;
   return (
     <div className="min-w-44">
       <div
         role="img"
-        aria-label={`${summary.total} colaboradores: ${summary.green} en verde, ${summary.yellow} en amarillo, ${summary.red} en rojo`}
+        aria-label={t("contractors.list.barLabel", { total: summary.total, green: summary.green, yellow: summary.yellow, red: summary.red })}
         className="flex h-2.5 overflow-hidden rounded-full bg-neutral-light/50"
       >
         <span className="bg-brand-green" style={{ width: part(summary.green) }} />
@@ -75,6 +77,7 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
   // Un proveedor solo ve lo suyo.
   if (session.kind === "USUARIO_PROVEEDOR") redirect(`/contratistas/${session.providerId}/personal`);
 
+  const t = await get_translator();
   const query = await searchParams;
   const search = read_param(query, "q");
   const statusFilter = statusFilters.find((item) => item === read_param(query, "estatus")) ?? null;
@@ -123,23 +126,23 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
     red: summaries.reduce((sum, item) => sum + item.red, 0),
   };
   const cards = [
-    { label: "Proveedores", value: totals.providers, accent: "border-t-brand-navy" },
-    { label: "Personal en verde", value: totals.green, accent: "border-t-brand-green" },
-    { label: "Personal en amarillo", value: totals.yellow, accent: "border-t-yellow-400" },
-    { label: "Personal en rojo", value: totals.red, accent: "border-t-red-600" },
+    { label: t("contractors.list.cardProviders"), value: totals.providers, accent: "border-t-brand-navy" },
+    { label: t("contractors.list.cardGreen"), value: totals.green, accent: "border-t-brand-green" },
+    { label: t("contractors.list.cardYellow"), value: totals.yellow, accent: "border-t-yellow-400" },
+    { label: t("contractors.list.cardRed"), value: totals.red, accent: "border-t-red-600" },
   ];
 
   return (
     <>
-      <Breadcrumbs items={[{ label: "Inicio", href: "/inicio" }, { label: "Control de contratistas" }]} />
+      <Breadcrumbs items={[{ label: t("nav.home"), href: "/inicio" }, { label: t("modules.contratistas.title") }]} />
       <PageHeader
-        title="Control de contratistas"
-        subtitle={`${totals.providers} proveedor${totals.providers === 1 ? "" : "es"} y ${totals.people} colaborador${totals.people === 1 ? "" : "es"} activos.`}
+        title={t("modules.contratistas.title")}
+        subtitle={t("contractors.list.subtitle", { providers: totals.providers, people: totals.people })}
         actions={
           <>
             {canReview && (
               <Link href="/contratistas/revision" className={primaryButtonClass}>
-                Documentos por revisar
+                {t("contractors.common.reviewDocuments")}
                 {pendingReviews.length > 0 && (
                   <span className="ml-2 rounded-full bg-white px-2 py-0.5 text-xs text-brand-green">{pendingReviews.length}</span>
                 )}
@@ -147,7 +150,7 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
             )}
             {canLogEntries && (
               <Link href="/contratistas/ingresos" className={secondaryButtonClass}>
-                Ingresos a planta
+                {t("contractors.common.plantEntries")}
               </Link>
             )}
           </>
@@ -165,33 +168,33 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
 
       <section aria-labelledby="titulo-proveedores" className="mb-6">
         <h2 id="titulo-proveedores" className="sr-only">
-          Proveedores
+          {t("contractors.list.cardProviders")}
         </h2>
         <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
-            <label htmlFor="buscar" className={labelClass}>Buscar proveedor</label>
-            <input id="buscar" name="q" type="search" defaultValue={search} placeholder="Razón social o RFC" className={inputClass} />
+            <label htmlFor="buscar" className={labelClass}>{t("contractors.list.searchLabel")}</label>
+            <input id="buscar" name="q" type="search" defaultValue={search} placeholder={t("contractors.list.searchPlaceholder")} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="estatus" className={labelClass}>Estatus</label>
+            <label htmlFor="estatus" className={labelClass}>{t("contractors.list.status")}</label>
             <select id="estatus" name="estatus" defaultValue={statusFilter ?? ""} className={inputClass}>
-              <option value="">Todos</option>
+              <option value="">{t("contractors.common.all")}</option>
               {statusFilters.map((status) => (
-                <option key={status} value={status}>{statusStyle[status].label}</option>
+                <option key={status} value={status}>{t(`contractors.providerStatus.${status}`)}</option>
               ))}
             </select>
           </div>
-          <button type="submit" className={secondaryButtonClass}>Filtrar</button>
+          <button type="submit" className={secondaryButtonClass}>{t("contractors.common.filter")}</button>
           {(search || statusFilter) && (
             <Link href="/contratistas" className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline sm:min-h-10">
-              Quitar filtros
+              {t("contractors.common.clearFilters")}
             </Link>
           )}
         </form>
 
         {visible.length === 0 ? (
           <p className={`${cardClass} text-sm text-neutral-dark`}>
-            {summaries.length === 0 ? "Aún no hay proveedores registrados." : "Ningún proveedor coincide con el filtro."}
+            {summaries.length === 0 ? t("contractors.list.empty") : t("contractors.list.noMatch")}
           </p>
         ) : (
           <>
@@ -205,18 +208,19 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
                       <p className="text-xs text-neutral-dark">{summary.provider.taxId}</p>
                     </div>
                     <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${statusStyle[summary.provider.status].className}`}>
-                      {statusStyle[summary.provider.status].label}
+                      {t(`contractors.providerStatus.${summary.provider.status}`)}
                     </span>
                   </div>
                   <p className="mb-3 text-xs text-neutral-dark">
-                    {summary.provider.contractorTypes.map((code) => format_contractor_type(code, summary.provider.otherContractorType)).join(", ") || "Sin giro"}
+                    {summary.provider.contractorTypes.map((code) => get_contractor_type_label(t, code, summary.provider.otherContractorType)).join(", ") ||
+                      t("contractors.list.noContractorType")}
                   </p>
                   <div className="mb-3">
                     <SemaphoreBar summary={summary} />
                   </div>
                   <div className="grid grid-cols-2 gap-2">
-                    <Link href={`/contratistas/${summary.provider.id}/personal`} className={secondaryButtonClass}>Personal</Link>
-                    <Link href={`/contratistas/${summary.provider.id}/equipos`} className={secondaryButtonClass}>Equipos</Link>
+                    <Link href={`/contratistas/${summary.provider.id}/personal`} className={secondaryButtonClass}>{t("contractors.common.staff")}</Link>
+                    <Link href={`/contratistas/${summary.provider.id}/equipos`} className={secondaryButtonClass}>{t("contractors.list.equipmentButton")}</Link>
                   </div>
                 </li>
               ))}
@@ -225,14 +229,14 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
             {/* Pantallas medianas y grandes: tabla. */}
             <div className="hidden overflow-x-auto rounded-xl border border-neutral-light bg-white shadow-sm md:block">
               <table className={tableClass}>
-                <caption className="sr-only">Proveedores con su estatus y el semáforo de su personal</caption>
+                <caption className="sr-only">{t("contractors.list.caption")}</caption>
                 <thead>
                   <tr>
-                    <th scope="col" className={thClass}>Proveedor</th>
-                    <th scope="col" className={thClass}>Giro</th>
-                    <th scope="col" className={thClass}>Estatus</th>
-                    <th scope="col" className={thClass}>Personal (total · verde / amarillo / rojo)</th>
-                    <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
+                    <th scope="col" className={thClass}>{t("contractors.common.provider")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.list.colContractorType")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.list.status")}</th>
+                    <th scope="col" className={thClass}>{t("contractors.list.colStaff")}</th>
+                    <th scope="col" className={thClass}><span className="sr-only">{t("contractors.common.actions")}</span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -249,7 +253,7 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
                           <span className="flex flex-wrap gap-1">
                             {summary.provider.contractorTypes.map((code) => (
                               <span key={code} className="rounded-full bg-neutral-light/40 px-2 py-0.5 text-xs">
-                                {format_contractor_type(code, summary.provider.otherContractorType)}
+                                {get_contractor_type_label(t, code, summary.provider.otherContractorType)}
                               </span>
                             ))}
                           </span>
@@ -257,14 +261,14 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
                       </td>
                       <td className={tdClass}>
                         <span className={`inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${statusStyle[summary.provider.status].className}`}>
-                          {statusStyle[summary.provider.status].label}
+                          {t(`contractors.providerStatus.${summary.provider.status}`)}
                         </span>
                       </td>
                       <td className={tdClass}><SemaphoreBar summary={summary} /></td>
                       <td className={`${tdClass} whitespace-nowrap text-right`}>
                         <span className="inline-flex gap-2">
-                          <Link href={`/contratistas/${summary.provider.id}/personal`} className={secondaryButtonClass}>Personal</Link>
-                          <Link href={`/contratistas/${summary.provider.id}/equipos`} className={secondaryButtonClass}>Equipos</Link>
+                          <Link href={`/contratistas/${summary.provider.id}/personal`} className={secondaryButtonClass}>{t("contractors.common.staff")}</Link>
+                          <Link href={`/contratistas/${summary.provider.id}/equipos`} className={secondaryButtonClass}>{t("contractors.list.equipmentButton")}</Link>
                         </span>
                       </td>
                     </tr>

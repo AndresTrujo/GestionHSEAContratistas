@@ -1,3 +1,4 @@
+import type { Locale } from "@/config/idiomas";
 import type { ActorId, ActorType } from "./auditoria";
 
 /**
@@ -21,6 +22,8 @@ export interface PushSubscriptionRecord {
   /** Secreto de autenticación del navegador (base64url). */
   auth: string;
   userAgent: string | null;
+  /** Idioma de la app en este dispositivo: los avisos se le envían en ese idioma. */
+  locale: Locale;
   createdAt: string;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -34,6 +37,7 @@ export interface SavePushSubscriptionInput {
   p256dh: string;
   auth: string;
   userAgent: string | null;
+  locale: Locale;
 }
 
 /**
@@ -61,5 +65,7 @@ export interface NotificationLogEntry {
   devicesSent: number;
   devicesFailed: number;
   error: string | null;
+  /** Idiomas en que salió el aviso (vacío si no había dispositivos). Título y mensaje quedan en español. */
+  locales: Locale[];
   sentAt: string;
 }

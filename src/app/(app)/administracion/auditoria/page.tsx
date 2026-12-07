@@ -13,6 +13,8 @@ import {
 } from "@/components/administracion/estilos";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { appTimeZone, type Locale } from "@/config/idiomas";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
 
 interface AuditPageProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
@@ -49,14 +51,21 @@ function read_param(params: Record<string, string | string[] | undefined>, name:
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
-function format_time(iso: string): string {
-  return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "medium" }).format(
+/** Fecha y hora con segundos (horas de Ciudad de México), en el formato del idioma elegido. */
+function format_time(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { timeZone: appTimeZone, dateStyle: "short", timeStyle: "medium" }).format(
     new Date(iso),
   );
 }
 
+function is_audit_action(value: string): value is (typeof auditActions)[number] {
+  return (auditActions as readonly string[]).includes(value);
+}
+
 export default async function AuditPage({ searchParams }: AuditPageProps) {
   await require_employee_permission("auditoria:ver");
+  const t = await get_translator();
+  const locale = await get_locale();
   const params = await searchParams;
   const entityType = read_param(params, "entidad");
   const entityId = read_param(params, "entidadId");
@@ -69,99 +78,104 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
     entityType: entityType || undefined,
     entityId: entityId || undefined,
     actorId: actorId || undefined,
-    action: (auditActions as readonly string[]).includes(action) ? action : undefined,
+    action: is_audit_action(action) ? action : undefined,
     from: isoDatePattern.test(from) ? from : undefined,
     to: isoDatePattern.test(to) ? to : undefined,
     limit: maxEvents,
   });
 
+  /** Nombre de la acción por su código; un código desconocido se muestra tal como está guardado. */
+  function get_action_label(code: string): string {
+    return is_audit_action(code) ? t(`admin.audit.actions.${code}`) : code;
+  }
+
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Auditoría" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.sections.auditoria.title") },
         ]}
       />
       <PageHeader
-        title="Auditoría"
-        subtitle={`Registro inmutable de lo que se hace en el sistema. Se muestran los ${maxEvents} eventos más recientes que cumplan el filtro (horas de Ciudad de México).`}
+        title={t("admin.sections.auditoria.title")}
+        subtitle={t("admin.audit.subtitle", { max: maxEvents })}
       />
 
-      <form method="get" className={cardClass} aria-label="Filtros de auditoría">
-        <h2 className="mb-3 text-xl uppercase">Filtros</h2>
+      <form method="get" className={cardClass} aria-label={t("admin.audit.filtersLabel")}>
+        <h2 className="mb-3 text-xl uppercase">{t("admin.audit.filtersTitle")}</h2>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div>
-            <label htmlFor="accion" className={labelClass}>Acción</label>
+            <label htmlFor="accion" className={labelClass}>{t("admin.audit.action")}</label>
             <select id="accion" name="accion" defaultValue={action} className={inputClass}>
-              <option value="">Todas</option>
+              <option value="">{t("admin.audit.allActions")}</option>
               {auditActions.map((item) => (
-                <option key={item} value={item}>{item}</option>
+                <option key={item} value={item}>{t(`admin.audit.actions.${item}`)}</option>
               ))}
             </select>
           </div>
           <div>
-            <label htmlFor="actor" className={labelClass}>Actor (n.º de empleado o P-id)</label>
+            <label htmlFor="actor" className={labelClass}>{t("admin.audit.actor")}</label>
             <input id="actor" name="actor" defaultValue={actorId} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="entidad" className={labelClass}>Entidad (p. ej. permisos_trabajo)</label>
+            <label htmlFor="entidad" className={labelClass}>{t("admin.audit.entity")}</label>
             <input id="entidad" name="entidad" defaultValue={entityType} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="entidadId" className={labelClass}>Id de la entidad</label>
+            <label htmlFor="entidadId" className={labelClass}>{t("admin.audit.entityId")}</label>
             <input id="entidadId" name="entidadId" defaultValue={entityId} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="desde" className={labelClass}>Desde</label>
+            <label htmlFor="desde" className={labelClass}>{t("admin.common.from")}</label>
             <input id="desde" name="desde" type="date" defaultValue={from} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="hasta" className={labelClass}>Hasta</label>
+            <label htmlFor="hasta" className={labelClass}>{t("admin.common.to")}</label>
             <input id="hasta" name="hasta" type="date" defaultValue={to} className={inputClass} />
           </div>
         </div>
         <div className="mt-4 flex flex-wrap items-center gap-3">
-          <button type="submit" className={secondaryButtonClass}>Filtrar</button>
+          <button type="submit" className={secondaryButtonClass}>{t("admin.common.filter")}</button>
           <Link
             href="/administracion/auditoria"
             className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline underline-offset-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy sm:min-h-10"
           >
-            Limpiar filtros
+            {t("admin.audit.clearFilters")}
           </Link>
         </div>
       </form>
 
-      <section className={cardClass} aria-label="Eventos de auditoría">
+      <section className={cardClass} aria-label={t("admin.audit.eventsLabel")}>
         {events.length === 0 ? (
-          <p className="text-sm text-neutral-dark">No hay eventos con ese filtro.</p>
+          <p className="text-sm text-neutral-dark">{t("admin.audit.empty")}</p>
         ) : (
           <>
             <p className="mb-3 text-sm text-neutral-dark" role="status">
-              {events.length} {events.length === 1 ? "evento" : "eventos"}
+              {t("admin.audit.count", { count: events.length })}
             </p>
             {/* Tabla en pantallas medianas y grandes */}
             <div className="hidden overflow-x-auto md:block">
               <table className={tableClass}>
                 <thead>
                   <tr>
-                    <th scope="col" className={thClass}>Fecha</th>
-                    <th scope="col" className={thClass}>Actor</th>
-                    <th scope="col" className={thClass}>Acción</th>
-                    <th scope="col" className={thClass}>Entidad</th>
-                    <th scope="col" className={thClass}>Detalle</th>
+                    <th scope="col" className={thClass}>{t("admin.common.date")}</th>
+                    <th scope="col" className={thClass}>{t("admin.audit.actorColumn")}</th>
+                    <th scope="col" className={thClass}>{t("admin.audit.action")}</th>
+                    <th scope="col" className={thClass}>{t("admin.audit.entityColumn")}</th>
+                    <th scope="col" className={thClass}>{t("admin.audit.detailColumn")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {events.map((event) => (
                     <tr key={event.id}>
-                      <td className={tdClass}>{format_time(event.occurredAt)}</td>
+                      <td className={tdClass}>{format_time(event.occurredAt, locale)}</td>
                       <td className={tdClass}>
                         {event.actorId}
                         <span className="block text-xs text-neutral-dark">{event.actorType}</span>
                       </td>
-                      <td className={tdClass}>{event.action}</td>
+                      <td className={tdClass}>{get_action_label(event.action)}</td>
                       <td className={tdClass}>
                         {event.entityType}
                         <span className="block text-xs text-neutral-dark">{event.entityId}</span>
@@ -179,19 +193,19 @@ export default async function AuditPage({ searchParams }: AuditPageProps) {
               {events.map((event) => (
                 <li key={event.id} className="rounded-lg border border-neutral-light p-3 text-sm">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <StatusBadge tone="info">{event.action}</StatusBadge>
-                    <span className="text-xs text-neutral-dark">{format_time(event.occurredAt)}</span>
+                    <StatusBadge tone="info">{get_action_label(event.action)}</StatusBadge>
+                    <span className="text-xs text-neutral-dark">{format_time(event.occurredAt, locale)}</span>
                   </div>
                   <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
-                    <dt className="font-bold text-brand-navy">Actor</dt>
+                    <dt className="font-bold text-brand-navy">{t("admin.audit.actorColumn")}</dt>
                     <dd className="break-words">
                       {event.actorId} <span className="text-xs text-neutral-dark">({event.actorType})</span>
                     </dd>
-                    <dt className="font-bold text-brand-navy">Entidad</dt>
+                    <dt className="font-bold text-brand-navy">{t("admin.audit.entityColumn")}</dt>
                     <dd className="break-words">
                       {event.entityType} <span className="text-xs text-neutral-dark">{event.entityId}</span>
                     </dd>
-                    <dt className="font-bold text-brand-navy">Detalle</dt>
+                    <dt className="font-bold text-brand-navy">{t("admin.audit.detailColumn")}</dt>
                     <dd>
                       <code className="break-all text-xs">{JSON.stringify(event.details)}</code>
                     </dd>
