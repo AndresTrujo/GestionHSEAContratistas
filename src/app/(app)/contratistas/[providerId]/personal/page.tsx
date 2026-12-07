@@ -18,8 +18,10 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { workTypes } from "@/config/documentos_contratista";
 import type { ProviderStatus, Semaphore } from "@/domain/contratistas";
 import { add_provider_employee_action, import_provider_employees_action } from "@/lib/contratistas/acciones";
+import { get_work_type_label } from "@/lib/contratistas/textos";
 import { can_manage_provider, can_register_employees, require_provider_access } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface ProviderStaffPageProps {
   params: Promise<{ providerId: string }>;
@@ -28,17 +30,17 @@ interface ProviderStaffPageProps {
 
 const semaphoreFilters: Semaphore[] = ["VERDE", "AMARILLO", "ROJO"];
 
-const providerStatusStyle: Record<ProviderStatus, { label: string; className: string }> = {
-  ACTIVO: { label: "Empresa activa", className: "bg-green-50 text-green-900 ring-brand-green" },
-  PENDIENTE_VALIDACION: { label: "Pendiente de validación", className: "bg-yellow-50 text-yellow-900 ring-yellow-400" },
-  SUSPENDIDO: { label: "Suspendida", className: "bg-red-50 text-red-800 ring-red-300" },
+const providerStatusStyle: Record<ProviderStatus, { className: string }> = {
+  ACTIVO: { className: "bg-green-50 text-green-900 ring-brand-green" },
+  PENDIENTE_VALIDACION: { className: "bg-yellow-50 text-yellow-900 ring-yellow-400" },
+  SUSPENDIDO: { className: "bg-red-50 text-red-800 ring-red-300" },
 };
 
-const summaryStyle: Record<"TODOS" | Semaphore, { label: string; accent: string }> = {
-  TODOS: { label: "Todos", accent: "border-t-brand-navy" },
-  VERDE: { label: "Verde", accent: "border-t-brand-green" },
-  AMARILLO: { label: "Amarillo", accent: "border-t-yellow-400" },
-  ROJO: { label: "Rojo", accent: "border-t-red-600" },
+const summaryStyle: Record<"TODOS" | Semaphore, { accent: string }> = {
+  TODOS: { accent: "border-t-brand-navy" },
+  VERDE: { accent: "border-t-brand-green" },
+  AMARILLO: { accent: "border-t-yellow-400" },
+  ROJO: { accent: "border-t-red-600" },
 };
 
 function read_param(params: Record<string, string | string[] | undefined>, name: string): string {
@@ -55,6 +57,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   const providerId = Number(rawProviderId);
   if (!Number.isSafeInteger(providerId)) notFound();
   const session = await require_provider_access(providerId);
+  const t = await get_translator();
 
   const query = await searchParams;
   const search = read_param(query, "q");
@@ -130,8 +133,18 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   );
   // Agrupados por estado: primero los activos y, en la vista de bajas, los inactivos aparte.
   const groups = [
-    { key: "activos", title: "Activos", rows: visibleRows.filter((row) => row.member.active) },
-    { key: "inactivos", title: "Inactivos", rows: visibleRows.filter((row) => !row.member.active) },
+    {
+      key: "activos",
+      title: t("contractors.staff.groupActive"),
+      caption: t("contractors.staff.captionActive"),
+      rows: visibleRows.filter((row) => row.member.active),
+    },
+    {
+      key: "inactivos",
+      title: t("contractors.staff.groupInactive"),
+      caption: t("contractors.staff.captionInactive"),
+      rows: visibleRows.filter((row) => !row.member.active),
+    },
   ].filter((group) => group.rows.length > 0);
 
   const basePath = `/contratistas/${providerId}/personal`;
@@ -150,23 +163,23 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          ...(session.kind === "EMPLEADO" ? [{ label: "Control de contratistas", href: "/contratistas" }] : []),
+          { label: t("nav.home"), href: "/inicio" },
+          ...(session.kind === "EMPLEADO" ? [{ label: t("modules.contratistas.title"), href: "/contratistas" }] : []),
           { label: provider.name },
-          { label: "Personal" },
+          { label: t("contractors.common.staff") },
         ]}
       />
       <PageHeader
-        title="Personal"
+        title={t("contractors.common.staff")}
         subtitle={provider.name}
         eyebrow={
           <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${statusStyle.className}`}>
-            {statusStyle.label}
+            {t(`contractors.companyStatus.${provider.status}`)}
           </span>
         }
         actions={
           <Link href={`/contratistas/${providerId}/equipos`} className={secondaryButtonClass}>
-            Equipos motorizados
+            {t("contractors.common.equipment")}
           </Link>
         }
       />
@@ -174,14 +187,14 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
       {provider.status !== "ACTIVO" && (
         <p role="alert" className="mb-6 rounded-xl border border-yellow-500 bg-yellow-50 px-4 py-3 text-sm">
           {provider.status === "PENDIENTE_VALIDACION"
-            ? "La empresa aún no ha sido validada por HSEA: todo su personal permanece en semáforo rojo hasta entonces."
-            : "La empresa está suspendida."}
+            ? t("contractors.staff.pendingValidation")
+            : t("contractors.staff.suspended")}
         </p>
       )}
 
       <DisclosureCard
-        title="Documentación del proveedor"
-        description="La sube la empresa (persona moral); si falta, está rechazada o vencida, todo el personal queda en rojo."
+        title={t("contractors.staff.providerDocsTitle")}
+        description={t("contractors.staff.providerDocsDescription")}
         defaultOpen={!providerAllApproved}
         badge={
           providerRequirements.length > 0 ? (
@@ -190,7 +203,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                 providerAllApproved ? "bg-green-50 text-green-900 ring-brand-green" : "bg-yellow-50 text-yellow-900 ring-yellow-400"
               }`}
             >
-              {providerApproved} de {providerRequirements.length} aprobado{providerRequirements.length === 1 ? "" : "s"}
+              {t("contractors.staff.approvedBadge", { approved: providerApproved, total: providerRequirements.length })}
             </span>
           ) : undefined
         }
@@ -209,7 +222,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
 
       <section aria-labelledby="titulo-personal" className="mb-6">
         <h2 id="titulo-personal" className="sr-only">
-          Listado de personal
+          {t("contractors.staff.listHeading")}
         </h2>
 
         <ul className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -226,7 +239,9 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                   }`}
                 >
                   <span className="block text-3xl font-bold text-brand-navy">{counts[key]}</span>
-                  <span className="text-sm text-neutral-dark">{summaryStyle[key].label}</span>
+                  <span className="text-sm text-neutral-dark">
+                    {key === "TODOS" ? t("contractors.common.all") : t(`contractors.semaphore.labels.${key}`)}
+                  </span>
                 </Link>
               </li>
             );
@@ -237,28 +252,28 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
           {semaphoreFilter && <input type="hidden" name="semaforo" value={semaphoreFilter} />}
           {showInactive && <input type="hidden" name="bajas" value="1" />}
           <div className="min-w-64 flex-1">
-            <label htmlFor="buscar" className={labelClass}>Buscar colaborador</label>
-            <input id="buscar" name="q" type="search" defaultValue={search} placeholder="Nombre o puesto" className={inputClass} />
+            <label htmlFor="buscar" className={labelClass}>{t("contractors.staff.searchLabel")}</label>
+            <input id="buscar" name="q" type="search" defaultValue={search} placeholder={t("contractors.staff.searchPlaceholder")} className={inputClass} />
           </div>
-          <button type="submit" className={secondaryButtonClass}>Buscar</button>
+          <button type="submit" className={secondaryButtonClass}>{t("contractors.staff.search")}</button>
           {session.kind === "EMPLEADO" && (
             <Link
               href={build_href(semaphoreFilter, !showInactive)}
               className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline sm:min-h-10"
             >
-              {showInactive ? "Ocultar dados de baja" : "Ver dados de baja"}
+              {showInactive ? t("contractors.staff.hideInactive") : t("contractors.staff.showInactive")}
             </Link>
           )}
           {(search || semaphoreFilter || showInactive) && (
             <Link href={basePath} className="inline-flex min-h-11 items-center px-2 text-sm font-bold text-brand-navy underline sm:min-h-10">
-              Quitar filtros
+              {t("contractors.common.clearFilters")}
             </Link>
           )}
         </form>
 
         {visibleRows.length === 0 ? (
           <p className={`${cardClass} text-sm text-neutral-dark`}>
-            {staff.length === 0 ? "Aún no hay colaboradores registrados." : "Ningún colaborador coincide con el filtro."}
+            {staff.length === 0 ? t("contractors.staff.empty") : t("contractors.staff.noMatch")}
           </p>
         ) : (
           <>
@@ -281,11 +296,15 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                         {member.active ? <SemaphoreBadge semaphore={semaphore} /> : <InactiveBadge />}
                       </div>
                       <p className="mb-3 text-xs text-neutral-dark">
-                        {pending === null ? "Dado de baja" : pending === 0 ? "Documentación al corriente" : `${pending} pendiente${pending === 1 ? "" : "s"}`}
-                        {member.workTypes.length > 0 && ` · ${member.workTypes.map((code) => workTypes.find((type) => type.code === code)?.label ?? code).join(", ")}`}
+                        {pending === null
+                          ? t("contractors.common.deactivated")
+                          : pending === 0
+                            ? t("contractors.common.documentsUpToDate")
+                            : t("contractors.common.pendingCount", { count: pending })}
+                        {member.workTypes.length > 0 && ` · ${member.workTypes.map((code) => get_work_type_label(t, code)).join(", ")}`}
                       </p>
                       <Link href={`${basePath}/${member.id}/documentos`} className={`${secondaryButtonClass} w-full`}>
-                        Abrir ficha
+                        {t("contractors.common.openRecord")}
                       </Link>
                     </li>
                   ))}
@@ -294,14 +313,14 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                 {/* Pantallas medianas y grandes: tabla. */}
                 <div className="hidden overflow-x-auto rounded-xl border border-neutral-light bg-white shadow-sm md:block">
                   <table className={tableClass}>
-                    <caption className="sr-only">{`Personal ${group.title.toLowerCase()} del proveedor con su semáforo y documentos pendientes`}</caption>
+                    <caption className="sr-only">{group.caption}</caption>
                     <thead>
                       <tr>
-                        <th scope="col" className={thClass}>Colaborador</th>
-                        <th scope="col" className={thClass}>Trabajos específicos</th>
-                        <th scope="col" className={thClass}>Semáforo</th>
-                        <th scope="col" className={thClass}>Documentos</th>
-                        <th scope="col" className={thClass}><span className="sr-only">Acciones</span></th>
+                        <th scope="col" className={thClass}>{t("contractors.common.worker")}</th>
+                        <th scope="col" className={thClass}>{t("contractors.staff.colWorkTypes")}</th>
+                        <th scope="col" className={thClass}>{t("contractors.common.semaphore")}</th>
+                        <th scope="col" className={thClass}>{t("contractors.common.documents")}</th>
+                        <th scope="col" className={thClass}><span className="sr-only">{t("contractors.common.actions")}</span></th>
                       </tr>
                     </thead>
                     <tbody>
@@ -318,7 +337,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                               <span className="flex flex-wrap gap-1">
                                 {member.workTypes.map((code) => (
                                   <span key={code} className="rounded-full bg-neutral-light/40 px-2 py-0.5 text-xs">
-                                    {workTypes.find((type) => type.code === code)?.label ?? code}
+                                    {get_work_type_label(t, code)}
                                   </span>
                                 ))}
                               </span>
@@ -329,14 +348,14 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
                             {pending === null ? (
                               "—"
                             ) : pending === 0 ? (
-                              <span className="text-brand-green font-bold">Al corriente</span>
+                              <span className="text-brand-green font-bold">{t("contractors.common.upToDate")}</span>
                             ) : (
-                              <span>{pending} pendiente{pending === 1 ? "" : "s"}</span>
+                              <span>{t("contractors.common.pendingCount", { count: pending })}</span>
                             )}
                           </td>
                           <td className={`${tdClass} text-right`}>
                             <Link href={`${basePath}/${member.id}/documentos`} className={secondaryButtonClass}>
-                              Abrir ficha
+                              {t("contractors.common.openRecord")}
                             </Link>
                           </td>
                         </tr>
@@ -353,54 +372,54 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
       {canRegister && (
         <>
           <DisclosureCard
-            title="Agregar colaborador"
-            description="Al darlo de alta se genera su usuario y contraseña temporal."
+            title={t("contractors.staff.addTitle")}
+            description={t("contractors.staff.addDescription")}
           >
-            <AdminForm action={add_provider_employee_action} submitLabel="Agregar colaborador" className="space-y-5">
+            <AdminForm action={add_provider_employee_action} submitLabel={t("contractors.staff.addTitle")} className="space-y-5">
               <input type="hidden" name="providerId" value={providerId} />
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">Datos personales</legend>
+                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.staff.personalData")}</legend>
                 <div>
-                  <label htmlFor="firstName" className={labelClass}>Nombre</label>
+                  <label htmlFor="firstName" className={labelClass}>{t("contractors.staff.firstName")}</label>
                   <input id="firstName" name="firstName" required className={inputClass} />
                 </div>
                 <div>
-                  <label htmlFor="middleName" className={labelClass}>Segundo nombre (opcional)</label>
+                  <label htmlFor="middleName" className={labelClass}>{t("contractors.staff.middleName")}</label>
                   <input id="middleName" name="middleName" className={inputClass} />
                 </div>
                 <div>
-                  <label htmlFor="paternalSurname" className={labelClass}>Apellido paterno</label>
+                  <label htmlFor="paternalSurname" className={labelClass}>{t("contractors.staff.paternalSurname")}</label>
                   <input id="paternalSurname" name="paternalSurname" required className={inputClass} />
                 </div>
                 <div>
-                  <label htmlFor="maternalSurname" className={labelClass}>Apellido materno (opcional)</label>
+                  <label htmlFor="maternalSurname" className={labelClass}>{t("contractors.staff.maternalSurname")}</label>
                   <input id="maternalSurname" name="maternalSurname" className={inputClass} />
                 </div>
               </fieldset>
               <fieldset className="grid gap-3 sm:grid-cols-2">
-                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">Identificación</legend>
+                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.common.identification")}</legend>
                 <div>
-                  <label htmlFor="curp" className={labelClass}>CURP</label>
+                  <label htmlFor="curp" className={labelClass}>{t("contractors.staff.curp")}</label>
                   <input id="curp" name="curp" required maxLength={18} className={`${inputClass} uppercase`} />
                 </div>
                 <div>
-                  <label htmlFor="nss" className={labelClass}>NSS (11 dígitos)</label>
+                  <label htmlFor="nss" className={labelClass}>{t("contractors.staff.nss")}</label>
                   <input id="nss" name="nss" required inputMode="numeric" maxLength={11} className={inputClass} />
                 </div>
               </fieldset>
               <fieldset className="space-y-3">
-                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">Puesto y trabajos</legend>
+                <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.staff.jobAndWork")}</legend>
                 <div>
-                  <label htmlFor="jobTitle" className={labelClass}>Puesto</label>
+                  <label htmlFor="jobTitle" className={labelClass}>{t("contractors.staff.jobTitle")}</label>
                   <input id="jobTitle" name="jobTitle" required className={inputClass} />
                 </div>
                 <div>
-                  <p className={labelClass}>Trabajos específicos que realizará (cada uno exige su DC-3)</p>
+                  <p className={labelClass}>{t("contractors.staff.workTypesLabel")}</p>
                   <div className="flex flex-wrap gap-3 text-sm">
                     {workTypes.map((type) => (
                       <label key={type.code} className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-light px-3 sm:min-h-10">
                         <input type="checkbox" name="workTypes" value={type.code} />
-                        {type.label}
+                        {t(`contractors.workTypes.${type.code}`)}
                       </label>
                     ))}
                   </div>
@@ -410,18 +429,17 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
           </DisclosureCard>
 
           <DisclosureCard
-            title="Cargar lista de colaboradores (CSV)"
-            description="Para dar de alta a varios a la vez; cada renglón se valida por separado."
+            title={t("contractors.staff.importTitle")}
+            description={t("contractors.staff.importDescription")}
           >
             <p className="mb-3 text-sm text-neutral-dark">
-              Archivo CSV (se genera desde Excel con “Guardar como → CSV”) con el encabezado:{" "}
-              <code className="rounded bg-neutral-light/40 px-1">nombre, segundo_nombre, apellido_paterno, apellido_materno, curp, nss, puesto, trabajos</code>.
-              La columna <code className="rounded bg-neutral-light/40 px-1">trabajos</code> es opcional (CALIENTES, ALTURAS, CONFINADOS separados por
-              espacio). Los renglones correctos se agregan y de los rechazados se indica el motivo.
+              {t.rich("contractors.staff.importHelp", {
+                code: (chunks) => <code className="rounded bg-neutral-light/40 px-1">{chunks}</code>,
+              })}
             </p>
-            <AdminForm action={import_provider_employees_action} submitLabel="Cargar lista">
+            <AdminForm action={import_provider_employees_action} submitLabel={t("contractors.staff.importSubmit")}>
               <input type="hidden" name="providerId" value={providerId} />
-              <label htmlFor="file" className={labelClass}>Archivo CSV</label>
+              <label htmlFor="file" className={labelClass}>{t("contractors.staff.csvFile")}</label>
               <input id="file" name="file" type="file" accept=".csv,text/csv" required className={inputClass} />
             </AdminForm>
           </DisclosureCard>

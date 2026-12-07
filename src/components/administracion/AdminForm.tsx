@@ -2,6 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
+import { useTranslations } from "use-intl";
 import { initialActionState, type ActionState } from "@/lib/administracion/estado";
 import { dangerButtonClass, primaryButtonClass, secondaryButtonClass } from "./estilos";
 
@@ -21,6 +22,7 @@ const buttonClassByVariant = {
 
 /** Modal con el usuario y la contraseña de la cuenta administradora recién creada (se muestran una sola vez). */
 function AdminAccountDialog({ account }: { account: NonNullable<ActionState["adminAccount"]> }) {
+  const t = useTranslations("admin.form");
   const router = useRouter();
   const dialogRef = useRef<HTMLDialogElement>(null);
 
@@ -37,25 +39,29 @@ function AdminAccountDialog({ account }: { account: NonNullable<ActionState["adm
       onClose={() => router.refresh()}
       className="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg p-6 shadow-lg backdrop:bg-brand-navy/60"
     >
-      <h2 id="admin-account-title" className="mb-1 text-2xl uppercase text-brand-navy">Cuenta creada</h2>
+      <h2 id="admin-account-title" className="mb-1 text-2xl uppercase text-brand-navy">{t("accountCreated")}</h2>
       <p className="mb-4 text-sm text-neutral-dark">
-        Se creó la cuenta administradora de <strong>{account.providerName}</strong> para {account.name}.
+        {t.rich("accountCreatedText", {
+          provider: account.providerName,
+          name: account.name,
+          strong: (chunks) => <strong>{chunks}</strong>,
+        })}
       </p>
       <dl className="space-y-2 rounded border border-brand-cyan bg-neutral-light px-3 py-3 text-sm">
         <div>
-          <dt className="text-xs font-bold text-neutral-dark">Usuario</dt>
+          <dt className="text-xs font-bold text-neutral-dark">{t("user")}</dt>
           <dd><code className="text-lg font-bold text-brand-navy">{account.username}</code></dd>
         </div>
         <div>
-          <dt className="text-xs font-bold text-neutral-dark">Contraseña temporal</dt>
+          <dt className="text-xs font-bold text-neutral-dark">{t("temporaryPassword")}</dt>
           <dd><code className="text-lg font-bold text-brand-navy">{account.password}</code></dd>
         </div>
       </dl>
       <p className="mt-3 text-xs text-neutral-dark">
-        Se muestran una sola vez: anótalas y entrégalas al responsable. Deberá cambiar su contraseña al entrar.
+        {t("accountHint")}
       </p>
       <button type="button" onClick={() => dialogRef.current?.close()} className={`mt-4 ${primaryButtonClass}`}>
-        Entendido, ya las anoté
+        {t("understood")}
       </button>
     </dialog>
   );
@@ -73,6 +79,7 @@ export function AdminForm({
   className,
   children,
 }: AdminFormProps) {
+  const t = useTranslations("admin.form");
   const [state, form_action, pending] = useActionState(action, initialActionState);
   const formRef = useRef<HTMLFormElement>(null);
 
@@ -92,7 +99,7 @@ export function AdminForm({
     <form ref={formRef} onSubmit={handle_submit} className={className}>
       {children}
       <button type="submit" disabled={pending} className={`mt-3 ${buttonClassByVariant[variant]}`}>
-        {pending ? "Procesando…" : submitLabel}
+        {pending ? t("processing") : submitLabel}
       </button>
       {state.ok !== null && (
         <p
@@ -110,9 +117,9 @@ export function AdminForm({
           <table className="w-full text-left">
             <thead>
               <tr>
-                <th className="pr-4">Colaborador</th>
-                <th className="pr-4">Usuario</th>
-                <th>Contraseña temporal</th>
+                <th className="pr-4">{t("collaborator")}</th>
+                <th className="pr-4">{t("user")}</th>
+                <th>{t("temporaryPassword")}</th>
               </tr>
             </thead>
             <tbody>
@@ -126,17 +133,17 @@ export function AdminForm({
             </tbody>
           </table>
           <span className="block text-xs text-neutral-dark">
-            Se muestran una sola vez: anótalas y entrégalas a cada persona. Deberán cambiar su contraseña al entrar.
+            {t("credentialsHint")}
           </span>
         </div>
       )}
       {state.adminAccount && <AdminAccountDialog account={state.adminAccount} />}
       {state.secret && (
         <p className="mt-2 rounded border border-brand-cyan bg-neutral-light px-3 py-2 text-sm">
-          Contraseña temporal:{" "}
+          {t("temporaryPasswordLabel")}{" "}
           <code className="font-bold text-brand-navy">{state.secret}</code>
           <span className="block text-xs text-neutral-dark">
-            Se muestra una sola vez: anótala y entrégala a la persona. Deberá cambiarla al entrar.
+            {t("secretHint")}
           </span>
         </p>
       )}

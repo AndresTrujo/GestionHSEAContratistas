@@ -33,7 +33,7 @@ export const heightsPpeOptions = [
 
 interface HeightsChecklistGroup {
   title: string;
-  items: {
+  items: readonly {
     /** Número en el formato; las sub-preguntas usan sufijo (5a, 5b…). */
     id: string;
     text: string;
@@ -41,7 +41,8 @@ interface HeightsChecklistGroup {
 }
 
 /** Lista de verificación (reverso del FO-0060); todas las preguntas son obligatorias. */
-export const heightsChecklist: HeightsChecklistGroup[] = [
+/** `as const`: los ids son literales para indexar sus traducciones (`heights.checklist.<id>`). */
+export const heightsChecklist = [
   {
     title: "Requerimientos generales",
     items: [
@@ -95,9 +96,11 @@ export const heightsChecklist: HeightsChecklistGroup[] = [
       { id: "25", text: "Inventario de herramientas realizado y verificado al inicio y conclusión del trabajo" },
     ],
   },
-];
+] as const satisfies readonly HeightsChecklistGroup[];
 
-export const heightsChecklistItems = heightsChecklist.flatMap((group) => group.items);
+export type HeightsChecklistItem = (typeof heightsChecklist)[number]["items"][number];
+
+export const heightsChecklistItems = heightsChecklist.flatMap<HeightsChecklistItem>((group) => group.items);
 
 export function get_heights_checklist_field(id: string): string {
   return `check${id}`;

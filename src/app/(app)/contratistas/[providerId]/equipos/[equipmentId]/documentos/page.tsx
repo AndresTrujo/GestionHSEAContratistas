@@ -5,10 +5,11 @@ import { DocumentPanel, type DocumentHistory } from "@/components/contratistas/D
 import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
-import { format_equipment_type } from "@/config/tipos_equipo";
 import { deactivate_equipment_action } from "@/lib/contratistas/acciones";
+import { get_equipment_type_label } from "@/lib/contratistas/textos";
 import { can_manage_provider, require_provider_access } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface EquipmentDocumentsPageProps {
   params: Promise<{ providerId: string; equipmentId: string }>;
@@ -20,6 +21,7 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
   const equipmentId = Number(rawEquipmentId);
   if (!Number.isSafeInteger(providerId) || !Number.isSafeInteger(equipmentId)) notFound();
   const session = await require_provider_access(providerId);
+  const t = await get_translator();
 
   const repositories = get_repositories();
   const equipmentList = await repositories.equipment.list_equipment(providerId, { includeInactive: true });
@@ -53,18 +55,22 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
   const canManage = can_manage_provider(session, providerId);
   const pagePath = `/contratistas/${providerId}/equipos/${equipmentId}/documentos`;
   const details = [equipment.brand, equipment.model, equipment.description].filter(Boolean).join(" · ");
-  const identification = [equipment.serialNumber && `Serie ${equipment.serialNumber}`, equipment.plates && `Placas ${equipment.plates}`]
+  const identification = [
+    equipment.serialNumber && t("contractors.equipment.serial", { value: equipment.serialNumber }),
+    equipment.plates && t("contractors.equipment.plates", { value: equipment.plates }),
+  ]
     .filter(Boolean)
     .join(" · ");
+  const typeLabel = get_equipment_type_label(t, equipment.equipmentType);
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          ...(session.kind === "EMPLEADO" ? [{ label: "Control de contratistas", href: "/contratistas" }] : []),
-          { label: "Equipos motorizados", href: `/contratistas/${providerId}/equipos` },
-          { label: format_equipment_type(equipment.equipmentType) },
+          { label: t("nav.home"), href: "/inicio" },
+          ...(session.kind === "EMPLEADO" ? [{ label: t("modules.contratistas.title"), href: "/contratistas" }] : []),
+          { label: t("contractors.common.equipment"), href: `/contratistas/${providerId}/equipos` },
+          { label: typeLabel },
         ]}
       />
 
@@ -74,24 +80,22 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
             <SemaphoreBadge semaphore={semaphore?.semaphore ?? null} />
             {!equipment.active && (
               <span className="rounded-full bg-red-50 px-2.5 py-0.5 text-xs font-bold text-red-800 ring-1 ring-inset ring-red-300">
-                Dado de baja
+                {t("contractors.common.deactivated")}
               </span>
             )}
           </div>
-          <h1 className="text-4xl uppercase leading-tight">{format_equipment_type(equipment.equipmentType)}</h1>
+          <h1 className="text-4xl uppercase leading-tight">{typeLabel}</h1>
           {details && <p className="text-neutral-dark">{details}</p>}
           {identification && <p className="text-sm text-neutral-dark">{identification}</p>}
           {equipment.active && requirements.length > 0 && (
             <div className="mt-3 max-w-md">
               <div className="mb-1 flex justify-between text-xs font-bold text-neutral-dark">
-                <span>Requisitos aprobados</span>
-                <span>
-                  {approvedCount} de {requirements.length}
-                </span>
+                <span>{t("contractors.common.approvedRequirements")}</span>
+                <span>{t("contractors.common.approvedOf", { approved: approvedCount, total: requirements.length })}</span>
               </div>
               <div
                 role="progressbar"
-                aria-label="Requisitos aprobados"
+                aria-label={t("contractors.common.approvedRequirements")}
                 aria-valuemin={0}
                 aria-valuemax={requirements.length}
                 aria-valuenow={approvedCount}
@@ -107,7 +111,7 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
       {equipment.active && (
         <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
           <div>
-            <h2 className="mb-3 text-2xl uppercase">Documentación</h2>
+            <h2 className="mb-3 text-2xl uppercase">{t("contractors.common.documentation")}</h2>
             <DocumentPanel
               subject={subject}
               requirements={requirements}
@@ -122,11 +126,11 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
 
           {canManage && (
             <aside>
-              <DisclosureCard title="Dar de baja" description="Acción para cuando el equipo deja de usarse.">
-                <AdminForm action={deactivate_equipment_action} submitLabel="Dar de baja" variant="danger">
+              <DisclosureCard title={t("contractors.common.deactivate")} description={t("contractors.equipment.deactivateDescription")}>
+                <AdminForm action={deactivate_equipment_action} submitLabel={t("contractors.common.deactivate")} variant="danger">
                   <input type="hidden" name="providerId" value={providerId} />
                   <input type="hidden" name="equipmentId" value={equipmentId} />
-                  <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+                  <input name="reason" placeholder={t("contractors.common.reasonRequired")} required className={inputClass} />
                 </AdminForm>
               </DisclosureCard>
             </aside>

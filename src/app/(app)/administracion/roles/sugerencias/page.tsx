@@ -4,22 +4,17 @@ import { cardClass, secondaryButtonClass, tableClass, tdClass, thClass } from "@
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge } from "@/components/ui/StatusBadge";
-import { systemRoleNames, type SystemRoleCode } from "@/config/permisos";
 import { apply_role_suggestions_action } from "@/lib/administracion/acciones";
+import { get_role_name } from "@/lib/administracion/etiquetas";
 import { load_role_suggestions } from "@/lib/administracion/sugerencias";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-
-const scopeLabels = {
-  GLOBAL: "Global",
-  LINEA_MANDO: "Línea de mando",
-  DEPARTAMENTO: "Departamento",
-  SUBDEPARTAMENTO: "Subdepartamento",
-} as const;
+import { get_translator } from "@/lib/idioma/idioma";
 
 export default async function RoleSuggestionsPage() {
   await require_employee_permission("roles:administrar");
+  const t = await get_translator();
   const repositories = get_repositories();
   const suggestions = load_role_suggestions();
 
@@ -44,7 +39,7 @@ export default async function RoleSuggestionsPage() {
     }
     if (area.departmentId !== null) return departments.find((item) => item.id === area.departmentId)?.name ?? "";
     if (area.commandLineId !== null) return lines.find((item) => item.id === area.commandLineId)?.name ?? "";
-    return "Toda la organización";
+    return t("admin.scopes.GLOBAL");
   }
 
   const rows = suggestions.map((suggestion) => {
@@ -66,36 +61,36 @@ export default async function RoleSuggestionsPage() {
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Roles", href: "/administracion/roles" },
-          { label: "Sugerencias" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.roles.breadcrumb"), href: "/administracion/roles" },
+          { label: t("admin.suggestions.breadcrumb") },
         ]}
       />
       <PageHeader
-        title="Sugerencias de roles"
-        eyebrow={<StatusBadge tone={pendingCount > 0 ? "warning" : "success"}>{pendingCount} pendientes</StatusBadge>}
-        subtitle="Roles propuestos por el puesto o el cargo de área del Excel. Nada se asigna solo: revisa la lista, desmarca lo que no corresponda y aplica. Cada asignación queda en auditoría."
+        title={t("admin.suggestions.title")}
+        eyebrow={<StatusBadge tone={pendingCount > 0 ? "warning" : "success"}>{t("admin.suggestions.pending", { count: pendingCount })}</StatusBadge>}
+        subtitle={t("admin.suggestions.subtitle")}
         actions={
           <Link href="/administracion/roles" className={secondaryButtonClass}>
-            Volver a roles
+            {t("admin.suggestions.back")}
           </Link>
         }
       />
 
       <section className={cardClass}>
-        <AdminForm action={apply_role_suggestions_action} submitLabel="Aplicar sugerencias marcadas">
+        <AdminForm action={apply_role_suggestions_action} submitLabel={t("admin.suggestions.submit")}>
           <div className="overflow-x-auto">
             <table className={`${tableClass} min-w-[40rem]`}>
               <thead>
                 <tr>
                   <th className={thClass}>
-                    <span className="sr-only">Aplicar</span>
+                    <span className="sr-only">{t("admin.suggestions.apply")}</span>
                   </th>
-                  <th className={thClass}>Empleado</th>
-                  <th className={thClass}>Rol</th>
-                  <th className={thClass}>Alcance</th>
-                  <th className={thClass}>Estado</th>
+                  <th className={thClass}>{t("admin.common.employee")}</th>
+                  <th className={thClass}>{t("admin.common.role")}</th>
+                  <th className={thClass}>{t("admin.common.scope")}</th>
+                  <th className={thClass}>{t("admin.common.status")}</th>
                 </tr>
               </thead>
               <tbody>
@@ -109,27 +104,27 @@ export default async function RoleSuggestionsPage() {
                         value={suggestion.key}
                         defaultChecked={status === "PENDIENTE"}
                         disabled={status !== "PENDIENTE"}
-                        aria-label={`Aplicar ${suggestion.roleCode} a ${suggestion.employeeNumber}`}
+                        aria-label={t("admin.suggestions.applyAria", { role: suggestion.roleCode, employee: suggestion.employeeNumber })}
                       />
                     </td>
                     <td className={tdClass}>
                       {suggestion.employeeNumber}
                       <span className="block text-xs text-neutral-dark">
-                        {employee ? `${get_employee_full_name(employee)} · ${employee.jobTitle}` : "No está en la organización cargada"}
+                        {employee ? `${get_employee_full_name(employee)} · ${employee.jobTitle}` : t("admin.suggestions.notInOrganization")}
                       </span>
                     </td>
                     <td className={tdClass}>
-                      {systemRoleNames[suggestion.roleCode as SystemRoleCode] ?? suggestion.roleCode}
+                      {get_role_name(suggestion.roleCode, suggestion.roleCode, t)}
                       <span className="block text-xs text-neutral-dark">{suggestion.reason}</span>
                     </td>
                     <td className={tdClass}>
-                      {scopeLabels[suggestion.scope]}
+                      {t(`admin.suggestions.scopes.${suggestion.scope}`)}
                       <span className="block text-xs text-neutral-dark">{describe_area(suggestion.area)}</span>
                     </td>
                     <td className={tdClass}>
-                      {status === "PENDIENTE" && <StatusBadge tone="warning">Pendiente</StatusBadge>}
-                      {status === "ASIGNADA" && <StatusBadge tone="success">Ya asignada</StatusBadge>}
-                      {status === "INACTIVO" && <StatusBadge tone="danger">Empleado inactivo o inexistente</StatusBadge>}
+                      {status === "PENDIENTE" && <StatusBadge tone="warning">{t("admin.suggestions.statusPending")}</StatusBadge>}
+                      {status === "ASIGNADA" && <StatusBadge tone="success">{t("admin.suggestions.statusAssigned")}</StatusBadge>}
+                      {status === "INACTIVO" && <StatusBadge tone="danger">{t("admin.suggestions.statusInactive")}</StatusBadge>}
                     </td>
                   </tr>
                 ))}

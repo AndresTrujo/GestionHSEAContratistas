@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
 
@@ -16,11 +17,12 @@ export function ContractorPicker({ options }: ContractorPickerProps) {
   const [providerId, set_provider_id] = useState(options.fixedProviderId === null ? "" : String(options.fixedProviderId));
   const provider = options.providers.find((item) => String(item.id) === providerId);
   const isFixed = options.fixedProviderId !== null;
+  const t = useTranslations();
 
   return (
     <>
       <div>
-        <label htmlFor="providerId" className={labelClass}>Proveedor (compañía)</label>
+        <label htmlFor="providerId" className={labelClass}>{t("executors.contractor.provider")}</label>
         {isFixed ? (
           <>
             <input type="hidden" name="providerId" value={providerId} />
@@ -35,7 +37,7 @@ export function ContractorPicker({ options }: ContractorPickerProps) {
             onChange={(event) => set_provider_id(event.target.value)}
             className={inputClass}
           >
-            <option value="">Elige un proveedor</option>
+            <option value="">{t("executors.contractor.chooseProvider")}</option>
             {options.providers.map((item) => (
               <option key={item.id} value={item.id}>{item.name}</option>
             ))}
@@ -43,7 +45,7 @@ export function ContractorPicker({ options }: ContractorPickerProps) {
         )}
       </div>
       <div>
-        <label htmlFor="contractorStaff" className={labelClass}>Contratista (C.)</label>
+        <label htmlFor="contractorStaff" className={labelClass}>{t("executors.contractor.contractor")}</label>
         <select
           key={providerId}
           id="contractorStaff"
@@ -53,15 +55,15 @@ export function ContractorPicker({ options }: ContractorPickerProps) {
           disabled={!provider}
           className={inputClass}
         >
-          <option value="">{provider ? "Elige un colaborador" : "Primero elige un proveedor"}</option>
+          <option value="">{provider ? t("executors.chooseWorker") : t("executors.contractor.chooseProviderFirst")}</option>
           {provider?.staff.map((member) => (
             <option key={member.id} value={member.id} disabled={member.semaphore !== "VERDE"}>
               {member.name}
-              {member.semaphore !== "VERDE" ? ` — semáforo ${member.semaphore ? member.semaphore.toLowerCase() : "sin datos"}` : ""}
+              {member.semaphore !== "VERDE" ? ` — ${t("permits.participants.semaphore", { color: member.semaphore ?? "none" })}` : ""}
             </option>
           ))}
         </select>
-        <p className="mt-1 text-xs text-neutral-dark">Solo se pueden elegir colaboradores con semáforo verde.</p>
+        <p className="mt-1 text-xs text-neutral-dark">{t("executors.greenOnly")}</p>
       </div>
     </>
   );

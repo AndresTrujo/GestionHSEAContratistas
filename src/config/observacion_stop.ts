@@ -1,6 +1,4 @@
-﻿import type { WorkPermit } from "@/domain/permisos";
-
-/** Estructura del formato FO-0059 (Seguridad en el trabajo por la observación preventiva, STOP). */
+﻿/** Estructura del formato FO-0059 (Seguridad en el trabajo por la observación preventiva, STOP). */
 export const stopSlug = "observacion-preventiva-stop";
 
 export type StopCategoryKey = "acts" | "conditions" | "environmental";
@@ -8,11 +6,11 @@ export type StopCategoryKey = "acts" | "conditions" | "environmental";
 interface StopCategory {
   key: StopCategoryKey;
   title: string;
-  items: { slug: string; label: string }[];
+  items: readonly { slug: string; label: string }[];
 }
 
-/** Cada categoría admite además un texto libre "Otro". */
-export const stopCategories: StopCategory[] = [
+/** Cada categoría admite además un texto libre "Otro". Los slugs son literales para traducirlos en pantalla. */
+export const stopCategories = [
   {
     key: "acts",
     title: "Actos inseguros",
@@ -49,7 +47,9 @@ export const stopCategories: StopCategory[] = [
       { slug: "combustion_equipment", label: "Equipos de combustión en mal estado" },
     ],
   },
-];
+] as const satisfies readonly StopCategory[];
+
+export type StopItemSlug = (typeof stopCategories)[number]["items"][number]["slug"];
 
 export type DamageClass = "A" | "B" | "C";
 
@@ -87,14 +87,3 @@ export const stopSignatures = [
   { key: "observed", label: "Observado" },
   { key: "supervisor", label: "Supervisor" },
 ] as const;
-
-export function get_stop_selected(permit: WorkPermit, key: StopCategoryKey): string[] {
-  const slugs = String(permit.fields[key] ?? "").split(",");
-  const category = stopCategories.find((item) => item.key === key);
-  const labels = (category?.items ?? [])
-    .filter((item) => slugs.includes(item.slug))
-    .map((item) => item.label);
-  const other = permit.fields[`${key}Other`];
-  if (typeof other === "string" && other) labels.push(`Otro: ${other}`);
-  return labels;
-}

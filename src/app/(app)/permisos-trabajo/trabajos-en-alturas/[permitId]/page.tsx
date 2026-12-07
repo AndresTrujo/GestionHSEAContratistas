@@ -14,11 +14,11 @@ import {
   get_heights_checklist_field,
   get_heights_executors,
   get_heights_verification_key,
-  get_ppe_labels,
   heightsAnswerLabels,
   heightsApprovalSignatures,
   heightsChecklist,
   heightsMaxExtensionHours,
+  heightsPpeOptions,
   heightsRevalidationHour,
   heightsSlug,
   heightsVerificationCount,
@@ -27,9 +27,11 @@ import {
   needs_revalidation,
 } from "@/config/trabajos_alturas";
 import type { HeightsAnswer, MedicalEvaluation } from "@/config/trabajos_alturas";
+import { es } from "@/config/mensajes/es";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { signErrorMessages } from "@/lib/permisos/mensajes_firma";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { can_access_permit, can_edit_permit, can_manage_executor_medical_evaluation, require_permit_actor } from "@/lib/permisos/actor";
 import {
   close_heights_permit,
@@ -41,18 +43,15 @@ interface HeightsDetailPageProps {
   searchParams: Promise<{ error?: string }>;
 }
 
-const errorMessages: Record<string, string> = {
-  ...signErrorMessages,
-  same_person: "Una misma persona no puede firmar dos roles de autorización.",
-  expired: "Este permiso es válido sólo en la fecha solicitada; ya no admite más firmas.",
-  order: "Las firmas de autorización deben realizarse en orden: ejecución, responsable del área y HSE. Las verificaciones también se firman en orden.",
-  signature: "La firma no es válida; dibújala de nuevo.",
-  medical: "El servicio médico debe evaluar a todas las personas ejecutantes.",
-  extension: `Indica una extensión de 1 a ${heightsMaxExtensionHours} horas con su horario.`,
-  participant_not_you: "Solo la persona asignada puede firmar como ejecutante agregado.",
-};
-
 const warningClass = "mb-5 rounded-xl border border-red-300 bg-red-50 px-4 py-3 text-sm font-bold text-red-900";
+
+function is_heights_answer(value: string): value is HeightsAnswer {
+  return Object.hasOwn(heightsAnswerLabels, value);
+}
+
+function is_medical_evaluation(value: unknown): value is MedicalEvaluation {
+  return typeof value === "string" && Object.hasOwn(medicalEvaluationLabels, value);
+}
 
 export default async function HeightsPermitDetailPage({
   params,
@@ -60,6 +59,8 @@ export default async function HeightsPermitDetailPage({
 }: HeightsDetailPageProps) {
   const { permitId } = await params;
   const { error } = await searchParams;
+  const t = await get_translator();
+  const locale = await get_locale();
   const repositories = get_repositories();
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
@@ -77,78 +78,90 @@ export default async function HeightsPermitDetailPage({
   const canSignDuringWork = isApproved && validToday;
   const extension = find_heights_signature(permit, "extension");
   const permitType = find_permit_type(heightsSlug);
+  // Los mensajes propios del formato tienen prioridad sobre los generales de firma (p. ej. `order`).
+  const errorMessage = error === "extension"
+    ? t("heights.detail.errors.extension", { max: heightsMaxExtensionHours })
+    : is_message_key(es.heights.detail.errors, error)
+      ? t(`heights.detail.errors.${error}`)
+      : is_message_key(es.signErrors, error)
+        ? t(`signErrors.${error}`)
+        : undefined;
+  // EPP elegido (traducido) más el "Otro" que se haya escrito, que se muestra tal cual.
+  const selectedPpe = String(permit.fields.ppe ?? "").split(",");
+  const ppeLabels: string[] = heightsPpeOptions
+    .filter((option) => selectedPpe.includes(option.slug))
+    .map((option) => t(`heights.ppe.${option.slug}`));
+  if (typeof permit.fields.ppeOther === "string" && permit.fields.ppeOther) ppeLabels.push(permit.fields.ppeOther);
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
-          { label: "Trabajos en alturas", href: `/permisos-trabajo/${heightsSlug}` },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
+          { label: t("heights.breadcrumb"), href: `/permisos-trabajo/${heightsSlug}` },
           { label: String(permit.fields.folio) },
         ]}
       />
       <PermitDetailHeader
         folio={String(permit.fields.folio)}
-        typeName={permitType?.name ?? "Permiso de trabajos en alturas"}
+        typeName={t(`permits.types.${heightsSlug}.name`)}
         formCode={permitType?.formCode}
         status={permit.status}
       >
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          {canEdit && <a href={`/permisos-trabajo/${heightsSlug}/nuevo?editar=${permit.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-neutral-light/40">Editar permiso</a>}
-          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label="Eliminar Permiso" />}
+          {canEdit && <a href={`/permisos-trabajo/${heightsSlug}/nuevo?editar=${permit.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-neutral-light/40">{t("heights.detail.edit")}</a>}
+          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label={t("heights.detail.delete")} />}
         </div>
-        {error && errorMessages[error] && <FormAlert>{errorMessages[error]}</FormAlert>}
+        {errorMessage && <FormAlert>{errorMessage}</FormAlert>}
         {!isClosed && !validToday && (
           <p className={warningClass}>
-            ✕ Permiso válido sólo el {String(permit.fields.date)}; fuera de esa fecha no es vigente.
+            {t("heights.detail.notValidToday", { date: String(permit.fields.date) })}
           </p>
         )}
         {isApproved && needs_revalidation(permit, new Date()) && (
           <p className={warningClass}>
-            ⚠ Después de las {heightsRevalidationHour}:00 el responsable operativo debe revalidar el permiso (extensión máxima de{" "}
-            {heightsMaxExtensionHours} horas).
+            {t("heights.detail.revalidationWarning", { hour: heightsRevalidationHour, max: heightsMaxExtensionHours })}
           </p>
         )}
       </PermitDetailHeader>
 
       <DetailCard
         items={[
-          { label: "Depto. / Compañía", value: String(permit.fields.department) },
-          { label: "Fecha", value: String(permit.fields.date) },
-          { label: "Área de trabajo o espacio", value: String(permit.fields.workArea) },
-          { label: "Registrado por", value: permit.requestedByEmployeeNumber },
-          { label: "Descripción del trabajo", value: String(permit.fields.description), wide: true },
-          { label: "Hora de inicio", value: String(permit.fields.startTime) },
-          { label: "Hora de terminación", value: String(permit.fields.endTime) },
+          { label: t("heights.detail.department"), value: String(permit.fields.department) },
+          { label: t("heights.detail.date"), value: String(permit.fields.date) },
+          { label: t("heights.detail.workArea"), value: String(permit.fields.workArea) },
+          { label: t("heights.detail.registeredBy"), value: permit.requestedByEmployeeNumber },
+          { label: t("heights.detail.description"), value: String(permit.fields.description), wide: true },
+          { label: t("heights.detail.startTime"), value: String(permit.fields.startTime) },
+          { label: t("heights.detail.endTime"), value: String(permit.fields.endTime) },
         ]}
       />
 
       <div className="mb-6">
-        <SectionCard title="Personas que ejecutan el trabajo">
+        <SectionCard title={t("heights.detail.executorsTitle")}>
           <div className="overflow-x-auto">
             <table className={tableClass}>
               <thead>
                 <tr>
                   <th scope="col" className={thClass}>#</th>
-                  <th scope="col" className={thClass}>Nombre</th>
-                  <th scope="col" className={thClass}>Evaluación médica</th>
-                  {canManageExecutorMedicalEvaluation && <th scope="col" className={thClass}>Acciones</th>}
+                  <th scope="col" className={thClass}>{t("heights.detail.tableName")}</th>
+                  <th scope="col" className={thClass}>{t("heights.detail.tableMedical")}</th>
+                  {canManageExecutorMedicalEvaluation && <th scope="col" className={thClass}>{t("heights.detail.tableActions")}</th>}
                 </tr>
               </thead>
               <tbody>
                 {executors.map((name, index) => {
                   const position = index + 1;
-                  const evaluation = permit.fields[`medical${position}`] as
-                    | MedicalEvaluation
-                    | undefined;
+                  const rawEvaluation = permit.fields[`medical${position}`];
+                  const evaluation = is_medical_evaluation(rawEvaluation) ? rawEvaluation : undefined;
                   return (
                     <tr key={index}>
                       <td className={tdClass}>{position}</td>
-                      <td className={tdClass}>{name}{permit.fields[`executorRemovedAt_${position}`] && <span className="ml-2 text-xs font-bold text-red-700">(Retirado)</span>}</td>
+                      <td className={tdClass}>{name}{permit.fields[`executorRemovedAt_${position}`] && <span className="ml-2 text-xs font-bold text-red-700">{t("heights.detail.removed")}</span>}</td>
                       <td className={`${tdClass} font-bold ${evaluation === "unfit" ? "text-red-700" : ""}`}>
                         {evaluation === "unfit" && <span aria-hidden="true">✕ </span>}
-                        {evaluation ? medicalEvaluationLabels[evaluation] : "Pendiente"}
+                        {evaluation ? t(`heights.medical.${evaluation}`) : t("heights.detail.medicalPending")}
                       </td>
                       {canManageExecutorMedicalEvaluation && <td className={tdClass}><ExecutorRowActions permitId={permit.id} position={position} evaluation={evaluation} canEvaluate canRemove={canEdit && !permit.fields[`executorRemovedAt_${position}`]} /></td>}
                     </tr>
@@ -162,7 +175,7 @@ export default async function HeightsPermitDetailPage({
 
       <details className="group mb-6 rounded-xl border border-neutral-light bg-white shadow-sm">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-3 hover:bg-neutral-light/15 [&::-webkit-details-marker]:hidden">
-          <h2 className="text-2xl uppercase">Consideraciones de prevención</h2>
+          <h2 className="text-2xl uppercase">{t("heights.detail.checklistTitle")}</h2>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-neutral-dark transition group-open:rotate-180 motion-reduce:transition-none">
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -170,22 +183,22 @@ export default async function HeightsPermitDetailPage({
         <div className="space-y-4 border-t border-neutral-light px-5 py-4">
           {heightsChecklist.map((group) => (
             <div key={group.title}>
-              <h3 className="text-sm font-bold uppercase tracking-wide text-neutral-dark">{group.title}</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wide text-neutral-dark">{t(`heights.checklistGroups.${group.items[0].id}`)}</h3>
               <ul className="divide-y divide-neutral-light/60 text-sm">
                 {group.items.map((item) => {
                   const answer = String(permit.fields[get_heights_checklist_field(item.id)]);
                   return (
                     <li key={item.id} className="flex justify-between gap-4 py-2">
                       <span>
-                        {item.id}. {item.text}
-                        {item.id === "2" && get_ppe_labels(permit).length > 0 && (
+                        {item.id}. {t(`heights.checklist.${item.id}`)}
+                        {item.id === "2" && ppeLabels.length > 0 && (
                           <span className="block text-neutral-dark">
-                            {get_ppe_labels(permit).join(", ")}
+                            {ppeLabels.join(", ")}
                           </span>
                         )}
                       </span>
                       <span className="shrink-0 font-bold">
-                        {heightsAnswerLabels[answer as HeightsAnswer] ?? "—"}
+                        {is_heights_answer(answer) ? t(`heights.answers.${answer}`) : "—"}
                       </span>
                     </li>
                   );
@@ -198,8 +211,8 @@ export default async function HeightsPermitDetailPage({
 
       {addedExecutorPositions.length > 0 && (
         <div className="mb-6">
-          <SectionCard title="Firma de ejecutantes agregados">
-            <p className="mb-3 text-sm text-neutral-dark">Estas personas se incorporaron después de crear el permiso. Solo ellas tienen una firma individual pendiente; las firmas anteriores se conservan.</p>
+          <SectionCard title={t("executors.addedTitle")}>
+            <p className="mb-3 text-sm text-neutral-dark">{t("executors.addedDescription")}</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {addedExecutorPositions.map((position) => (
                 <SignatureBox
@@ -207,7 +220,7 @@ export default async function HeightsPermitDetailPage({
                   action={sign_heights_permit}
                   permit={permit}
                   signatureKey={`executor_participant_${position}`}
-                  label={String(permit.fields[`executor${position}`] ?? `Ejecutante ${position}`)}
+                  label={String(permit.fields[`executor${position}`] ?? t("executors.executor", { position }))}
                   canSign
                 />
               ))}
@@ -216,7 +229,7 @@ export default async function HeightsPermitDetailPage({
         </div>
       )}
       <div className="mb-6">
-        <SectionCard title="Autorización">
+        <SectionCard title={t("heights.detail.approvalsTitle")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {heightsApprovalSignatures.map((item) => (
               <SignatureBox
@@ -224,7 +237,7 @@ export default async function HeightsPermitDetailPage({
                 action={sign_heights_permit}
                 permit={permit}
                 signatureKey={item.key}
-                label={item.label}
+                label={t(`heights.approvals.${item.key}`)}
                 canSign={canSignApproval}
               />
             ))}
@@ -233,16 +246,18 @@ export default async function HeightsPermitDetailPage({
       </div>
 
       <div className="mb-6">
-        <SectionCard title={`Revalidación después de las ${heightsRevalidationHour}:00`}>
+        <SectionCard title={t("heights.detail.revalidationTitle", { hour: heightsRevalidationHour })}>
           {extension ? (
             <p className="mb-3 text-sm font-bold">
-              Extensión de {String(permit.fields.extensionHours)} h, de {String(permit.fields.extensionFrom)} a{" "}
-              {String(permit.fields.extensionTo)}.
+              {t("heights.detail.extensionDone", {
+                hours: String(permit.fields.extensionHours),
+                from: String(permit.fields.extensionFrom),
+                to: String(permit.fields.extensionTo),
+              })}
             </p>
           ) : (
             <p className="mb-3 text-sm text-neutral-dark">
-              Si el trabajo se extiende después de las {heightsRevalidationHour}:00, el responsable operativo revalida el permiso
-              considerando los riesgos (máximo {heightsMaxExtensionHours} horas).
+              {t("heights.detail.extensionHint", { hour: heightsRevalidationHour, max: heightsMaxExtensionHours })}
             </p>
           )}
           <div className="max-w-xs">
@@ -250,13 +265,13 @@ export default async function HeightsPermitDetailPage({
               action={sign_heights_permit}
               permit={permit}
               signatureKey="extension"
-              label="Responsable operativo"
-              buttonLabel="Revalidar"
+              label={t("heights.detail.extensionSigner")}
+              buttonLabel={t("heights.detail.revalidate")}
               canSign={canSignDuringWork}
               modalFields={
                 <div className="mb-3 grid grid-cols-3 gap-2 text-sm">
                   <div>
-                    <label htmlFor="extensionHours" className={labelClass}>Horas</label>
+                    <label htmlFor="extensionHours" className={labelClass}>{t("heights.detail.extensionHours")}</label>
                     <input
                       id="extensionHours"
                       name="extensionHours"
@@ -268,11 +283,11 @@ export default async function HeightsPermitDetailPage({
                     />
                   </div>
                   <div>
-                    <label htmlFor="extensionFrom" className={labelClass}>De</label>
+                    <label htmlFor="extensionFrom" className={labelClass}>{t("heights.detail.extensionFrom")}</label>
                     <input id="extensionFrom" name="extensionFrom" type="time" required className={inputClass} />
                   </div>
                   <div>
-                    <label htmlFor="extensionTo" className={labelClass}>A</label>
+                    <label htmlFor="extensionTo" className={labelClass}>{t("heights.detail.extensionTo")}</label>
                     <input id="extensionTo" name="extensionTo" type="time" required className={inputClass} />
                   </div>
                 </div>
@@ -283,7 +298,7 @@ export default async function HeightsPermitDetailPage({
       </div>
 
       <div className="mb-6">
-        <SectionCard title="Verificaciones de HSEA durante el trabajo">
+        <SectionCard title={t("heights.detail.verificationsTitle")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: heightsVerificationCount }, (_, index) => (
               <SignatureBox
@@ -291,7 +306,7 @@ export default async function HeightsPermitDetailPage({
                 action={sign_heights_permit}
                 permit={permit}
                 signatureKey={get_heights_verification_key(index + 1)}
-                label={`${index + 1}. Verificación`}
+                label={t("heights.detail.verification", { number: index + 1 })}
                 canSign={canSignDuringWork}
               />
             ))}
@@ -301,29 +316,32 @@ export default async function HeightsPermitDetailPage({
 
       {(isClosed || isApproved) && (
         <div className="mb-6">
-          <SectionCard title="Cierre del permiso">
+          <SectionCard title={t("heights.detail.closeTitle")}>
             {isClosed ? (
               <p className="text-sm font-bold">
-                Cerrado por {String(permit.fields.closedBy)} el {format_date_time(String(permit.fields.closedAt))}
+                {t("heights.detail.closedBy", {
+                  name: String(permit.fields.closedBy),
+                  date: format_date_time(String(permit.fields.closedAt), locale),
+                })}
               </p>
             ) : (
               <form action={close_heights_permit}>
                 <input type="hidden" name="permitId" value={permit.id} />
-                <SubmitButton className={primaryButtonClass} pendingLabel="Cerrando…">Cerrar permiso (trabajo terminado)</SubmitButton>
+                <SubmitButton className={primaryButtonClass} pendingLabel={t("heights.detail.closing")}>{t("heights.detail.close")}</SubmitButton>
               </form>
             )}
           </SectionCard>
         </div>
       )}
 
-      <SectionCard title="Historial">
+      <SectionCard title={t("heights.detail.historyTitle")}>
         <ol className="space-y-2 border-l-2 border-neutral-light pl-4 text-sm">
           {events.map((event) => (
             <li key={event.id}>
               <span className="font-bold">{String(event.details.event ?? event.action)}</span>
               {event.details.key ? ` (${String(event.details.key)})` : ""}
               <span className="block text-xs text-neutral-dark">
-                {format_date_time(event.occurredAt)} · {event.actorId}
+                {format_date_time(event.occurredAt, locale)} · {event.actorId}
               </span>
             </li>
           ))}

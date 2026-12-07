@@ -33,18 +33,13 @@ export interface TfsEmployeeOption {
   department: string;
 }
 
-/** Códigos de error (`?error=`) de la selección de ejecutantes y de participantes. */
+/**
+ * Códigos de error (`?error=`) de la selección de ejecutantes y de participantes, en español. El texto vive en
+ * `mensajes` (`participantErrors` y `executors.errors`); este mapa queda para las páginas que aún no usan el traductor.
+ */
 export const executorErrorMessages: Record<string, string> = {
-  // Errores de participantes: el texto vive en `mensajes` (`participantErrors`).
   ...es.participantErrors,
-  executor_provider: "El proveedor elegido no existe o no está activo.",
-  executor_tfs: "Alguno de los empleados TFS elegidos no existe, está inactivo o está repetido.",
-  executor_invalid: "Alguno de los ejecutantes no es un colaborador activo de ese proveedor.",
-  executor_order: "Completa los espacios de ejecutantes en orden, sin dejar posiciones vacías entre personas.",
-  executor_not_green:
-    "Solo pueden ejecutar el trabajo colaboradores con semáforo VERDE (documentos aprobados y vigentes). Revisa a quién elegiste.",
-  executor_work_type:
-    "Alguno de los colaboradores no tiene declarado este tipo de trabajo, por lo que no hay un DC-3 aprobado que lo respalde.",
+  ...es.executors.errors,
 };
 
 /**

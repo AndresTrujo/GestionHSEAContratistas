@@ -1,3 +1,8 @@
+import { permisosAlturasCalientesEs } from "./permisos_alturas_calientes";
+import { permisosConfinadosStopCelularEs } from "./permisos_confinados_stop_celular";
+import { contratistasEs } from "./contratistas";
+import { administracionEs } from "./administracion";
+
 /**
  * Textos de la interfaz en español (idioma base). Cada clave nueva se agrega aquí y en `en.ts`: el tipo
  * `Messages` hace que la compilación falle si a un idioma le falta o le sobra una clave.
@@ -287,6 +292,53 @@ export const es = {
     review: "Revisar y firmar",
     participant: "Participante",
   },
+  accessQr: {
+    openScanner: "Abrir el escáner de la app",
+    goHome: "Ir al inicio",
+  },
+  providerRegistration: {
+    title: "Registro de contratistas",
+    intro:
+      "Registra a tu empresa. HSEA la validará y te entregará tu usuario y contraseña para dar de alta a tu personal y cargar su documentación.",
+    submit: "Enviar registro",
+    name: "Razón social",
+    taxId: "RFC de la empresa",
+    imss: "Registro patronal del IMSS (opcional)",
+    contactLegend: "Responsable (administrador de la cuenta)",
+    firstName: "Nombre(s)",
+    paternalSurname: "Apellido paterno",
+    maternalSurname: "Apellido materno (opcional)",
+    email: "Correo de contacto",
+    phone: "Teléfono (opcional)",
+    haveAccount: "Ya tengo cuenta",
+  },
+  changePassword: {
+    title: "Cambiar contraseña",
+    temporary: "Tu contraseña es temporal: define una nueva para continuar.",
+    define: "Define una contraseña nueva.",
+    current: "Contraseña actual",
+    new: "Contraseña nueva",
+    confirm: "Confirmar contraseña nueva",
+    save: "Guardar contraseña",
+    saving: "Guardando…",
+    errors: {
+      short: "La contraseña nueva debe tener al menos {min} caracteres.",
+      mismatch: "La confirmación no coincide con la contraseña nueva.",
+      invalid: "No se pudo cambiar la contraseña: revisa que la actual sea correcta y que la nueva sea distinta.",
+    },
+  },
+  pushMessages: {
+    pendingTitle: "Firma pendiente",
+    pendingBody: "{permit}: se requiere tu firma como {signature}.",
+    reminderTitle: "Recordatorio {number}: firma pendiente",
+    reminderBody: "{permit} sigue esperando tu firma como {signature}.",
+    resultTitle: "Tu permiso {folio} {status, select, approved {fue aprobado} other {quedó cerrado}}",
+    progressTitle: "Avance de tu permiso {folio}",
+    signed: "Firmó: {signature}.",
+    missing: "{count, plural, one {Falta} other {Faltan}}: {list}.",
+    permitFallback: "Permiso",
+    yourPermit: "tu permiso",
+  },
   jsa: {
     breadcrumb: "Análisis de seguridad (JSA)",
     title: "Análisis de seguridad en el trabajo (JSA)",
@@ -498,6 +550,10 @@ export const es = {
       },
     },
   },
+  ...permisosAlturasCalientesEs,
+  ...permisosConfinadosStopCelularEs,
+  ...contratistasEs,
+  ...administracionEs,
 };
 
 export type Messages = typeof es;

@@ -1,14 +1,12 @@
 import Link from "next/link";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { find_permit_type } from "@/config/tipos_permiso";
 import { get_date_mx, get_time_mx } from "@/lib/data/identidad";
 import { get_permit_url } from "@/lib/notificaciones/envio";
 import { list_pending_signatures } from "@/lib/notificaciones/pendientes";
 import { require_permit_actor } from "@/lib/permisos/actor";
 import { get_translator } from "@/lib/idioma/idioma";
-import { is_jsa_approval_key, is_permit_type_message_slug } from "@/lib/idioma/textos_permiso";
-import { jsaSlug } from "@/config/jsa";
+import { get_permit_type_name, get_signature_name } from "@/lib/idioma/textos_permiso";
 
 /** Título de la pestaña en el idioma elegido (Next exige este nombre). */
 // eslint-disable-next-line @typescript-eslint/naming-convention
@@ -21,13 +19,6 @@ export default async function PendingSignaturesPage() {
   const actor = await require_permit_actor();
   const pending = await list_pending_signatures(actor);
   const t = await get_translator();
-
-  /** Etiqueta del paso de firma; los tipos aún sin traducir conservan la de su configuración. */
-  function get_signature_label(permitTypeSlug: string, key: string, fallback: string): string {
-    if (permitTypeSlug !== jsaSlug) return fallback;
-    // En el JSA, lo que no es autorización es la firma de un participante.
-    return is_jsa_approval_key(key) ? t(`jsa.approvals.${key}.label`) : t("pendingSignatures.participant");
-  }
 
   return (
     <>
@@ -45,11 +36,9 @@ export default async function PendingSignaturesPage() {
         <ul className="grid gap-3">
           {pending.map(({ permit, signature }) => {
             const slug = permit.permitTypeSlug;
-            const typeName = is_permit_type_message_slug(slug)
-              ? t(`permits.types.${slug}.name`)
-              : (find_permit_type(slug)?.name ?? t("pendingSignatures.permit"));
+            const typeName = get_permit_type_name(t, slug) ?? t("pendingSignatures.permit");
             const folio = typeof permit.fields.folio === "string" && permit.fields.folio ? permit.fields.folio : t("pendingSignatures.noFolio");
-            const signatureLabel = get_signature_label(slug, signature.key, signature.label);
+            const signatureLabel = get_signature_name(t, slug, signature.key, signature.label);
             return (
               <li key={`${permit.id}-${signature.key}`}>
                 <Link

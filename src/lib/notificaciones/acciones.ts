@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import type { NotificationRecipient } from "@/domain/notificaciones";
 import { get_session, type Session } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_locale } from "@/lib/idioma/idioma";
 
 export interface PushSubscriptionInput {
   endpoint: string;
@@ -44,10 +45,13 @@ export async function save_push_subscription(input: PushSubscriptionInput): Prom
   if (!is_valid_subscription(input)) return { ok: false, errorCode: "suscripcion_invalida" };
 
   const owner = to_recipient(session);
+  // Idioma elegido en la app: los avisos de este dispositivo saldrán en él. Si cambia, la suscripción se
+  // reemplaza (la anterior queda revocada como evidencia).
+  const locale = await get_locale();
   const repositories = get_repositories();
   const current = await repositories.notifications.list_active_subscriptions(owner);
   const same = current.find((item) => item.endpoint === input.endpoint);
-  if (same && same.p256dh === input.p256dh && same.auth === input.auth) return { ok: true };
+  if (same && same.p256dh === input.p256dh && same.auth === input.auth && same.locale === locale) return { ok: true };
 
   const userAgent = ((await headers()).get("user-agent") ?? "").slice(0, 500) || null;
   const saved = await repositories.notifications.save_subscription({
@@ -56,6 +60,7 @@ export async function save_push_subscription(input: PushSubscriptionInput): Prom
     p256dh: input.p256dh,
     auth: input.auth,
     userAgent,
+    locale,
   });
   await repositories.audit.append_event({
     entityType: "suscripciones_push",
@@ -64,7 +69,7 @@ export async function save_push_subscription(input: PushSubscriptionInput): Prom
     actorType: owner.kind,
     actorId: owner.id,
     occurredAt: saved.createdAt,
-    details: { event: "suscribir", dispositivo: userAgent ? userAgent.slice(0, 200) : null },
+    details: { event: "suscribir", dispositivo: userAgent ? userAgent.slice(0, 200) : null, idioma: locale },
   });
   return { ok: true };
 }

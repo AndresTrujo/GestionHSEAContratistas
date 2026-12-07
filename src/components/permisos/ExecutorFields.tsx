@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
 import { TfsEmployeePicker } from "./TfsEmployeePicker";
@@ -14,8 +15,6 @@ interface ExecutorFieldsProps {
   requireExecutor?: boolean;
 }
 
-const semaphoreLabels = { VERDE: "verde", AMARILLO: "amarillo", ROJO: "rojo" } as const;
-
 /** Muestra seis ejecutantes inicialmente y agrega dos espacios al completar todos los visibles. */
 export function ExecutorFields({ options, maxExecutors, requiredWorkType, startPosition = 0, initialProviderId = null, requireExecutor = true }: ExecutorFieldsProps) {
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
@@ -24,6 +23,7 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
   const [filled, set_filled] = useState<Record<number, boolean>>({});
   const provider = options.providers.find((item) => String(item.id) === providerId);
   const isFixed = options.fixedProviderId !== null;
+  const t = useTranslations();
 
   function update_position(position: number, value: string) {
     const next = { ...filled, [position]: Boolean(value) };
@@ -40,9 +40,9 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
         <input type="hidden" name="providerId" value={providerId} />
       ) : (
         <div className="mb-4">
-          <label htmlFor="providerId" className={labelClass}>¿Lo ejecuta un contratista?</label>
+          <label htmlFor="providerId" className={labelClass}>{t("executors.contractorQuestion")}</label>
           <select id="providerId" name="providerId" value={providerId} onChange={(event) => { set_provider_id(event.target.value); set_filled({}); }} className={inputClass}>
-            <option value="">No, personal TFS (búscalo por nombre o número)</option>
+            <option value="">{t("executors.tfsOption")}</option>
             {options.providers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </div>
@@ -51,7 +51,7 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
       <div className="grid gap-3 sm:grid-cols-2">
         {Array.from({ length: visibleCount }, (_, index) => {
           const position = startPosition + index + 1;
-          const hint = `Ejecutante ${position}${position === 1 ? " (obligatorio)" : ""}`;
+          const hint = position === 1 ? t("executors.executorRequired", { position }) : t("executors.executor", { position });
           if (!provider) {
             return (
               <div key={position}>
@@ -64,15 +64,15 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
             <div key={`${provider.id}-${position}`}>
               <label htmlFor={`executorEmployee${position}`} className={labelClass}>{hint}</label>
               <select id={`executorEmployee${position}`} name={`executorEmployee${position}`} defaultValue="" required={requireExecutor && index === 0} onChange={(event) => update_position(position, event.target.value)} className={inputClass}>
-                <option value="">Elige un colaborador</option>
+                <option value="">{t("executors.chooseWorker")}</option>
                 {provider.staff.map((member) => {
                   const isGreen = member.semaphore === "VERDE";
                   const lacksWorkType = requiredWorkType !== null && !member.workTypes.some((type) => type === requiredWorkType);
                   return (
                     <option key={member.id} value={member.id} disabled={!isGreen || lacksWorkType}>
                       {member.name}
-                      {!isGreen ? ` — semáforo ${member.semaphore ? semaphoreLabels[member.semaphore] : "sin datos"}` : ""}
-                      {isGreen && lacksWorkType ? " — sin este trabajo declarado" : ""}
+                      {!isGreen ? ` — ${t("permits.participants.semaphore", { color: member.semaphore ?? "none" })}` : ""}
+                      {isGreen && lacksWorkType ? t("executors.noWorkType") : ""}
                     </option>
                   );
                 })}
@@ -81,8 +81,8 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
           );
         })}
       </div>
-      <p className="mt-3 text-xs text-neutral-dark">Al completar todos los espacios disponibles se agregarán automáticamente dos más. Máximo 100 ejecutantes.</p>
-      {provider && <p className="mt-1 text-xs text-neutral-dark">Solo se pueden elegir colaboradores con semáforo verde{requiredWorkType ? " y con este tipo de trabajo declarado (su DC-3 aprobado)" : ""}.</p>}
+      <p className="mt-3 text-xs text-neutral-dark">{t("executors.autoAddHint")}</p>
+      {provider && <p className="mt-1 text-xs text-neutral-dark">{requiredWorkType ? t("executors.greenOnlyWithWorkType") : t("executors.greenOnly")}</p>}
     </div>
   );
 }

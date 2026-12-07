@@ -26,11 +26,12 @@ export const checklistAnswerLabels: Record<ChecklistAnswer, string> = {
 
 interface ChecklistGroup {
   title: string | null;
-  items: { number: number; text: string }[];
+  items: readonly { number: number; text: string }[];
 }
 
 /** Lista de verificación (reverso del FO-0131); todas las preguntas son obligatorias. */
-export const hotWorkChecklist: ChecklistGroup[] = [
+/** `as const`: los números son literales para indexar sus traducciones (`hotWork.checklist.<número>`). */
+export const hotWorkChecklist = [
   {
     title: "Requerimientos de oxi-acetileno",
     items: [
@@ -84,9 +85,11 @@ export const hotWorkChecklist: ChecklistGroup[] = [
       { number: 33, text: "Se soldará en un lugar poco ventilado" },
     ],
   },
-];
+] as const satisfies readonly ChecklistGroup[];
 
-export const hotWorkChecklistItems = hotWorkChecklist.flatMap((group) => group.items);
+export type HotWorkChecklistItem = (typeof hotWorkChecklist)[number]["items"][number];
+
+export const hotWorkChecklistItems = hotWorkChecklist.flatMap<HotWorkChecklistItem>((group) => group.items);
 
 export function get_checklist_field(number: number): string {
   return `check${number}`;

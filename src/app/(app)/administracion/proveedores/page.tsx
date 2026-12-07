@@ -5,22 +5,17 @@ import { ProveedoresAccionDetalle } from "@/components/administracion/Proveedore
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { StatusBadge, type BadgeTone } from "@/components/ui/StatusBadge";
-import { format_contractor_type } from "@/config/tipos_contratista";
 import type { ProviderStatus } from "@/domain/contratistas";
 import { set_provider_status_action } from "@/lib/administracion/acciones";
 import { format_date } from "@/lib/administracion/etiquetas";
+import { get_contractor_type_label } from "@/lib/contratistas/textos";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface ProvidersPageProps {
   searchParams: Promise<{ estado?: string }>;
 }
-
-const statusLabels: Record<ProviderStatus, string> = {
-  PENDIENTE_VALIDACION: "Pendiente de validación",
-  ACTIVO: "Activo",
-  SUSPENDIDO: "Suspendido",
-};
 
 const statusTones: Record<ProviderStatus, BadgeTone> = {
   PENDIENTE_VALIDACION: "warning",
@@ -28,40 +23,37 @@ const statusTones: Record<ProviderStatus, BadgeTone> = {
   SUSPENDIDO: "danger",
 };
 
-const statusFilters: { value: ProviderStatus | ""; label: string }[] = [
-  { value: "", label: "Todos" },
-  { value: "PENDIENTE_VALIDACION", label: "Pendientes" },
-  { value: "ACTIVO", label: "Activos" },
-  { value: "SUSPENDIDO", label: "Suspendidos" },
-];
+/** Filtros por estatus; "" muestra todos. Su texto está en `admin.providers.filters`. */
+const statusFilters: (ProviderStatus | "")[] = ["", "PENDIENTE_VALIDACION", "ACTIVO", "SUSPENDIDO"];
 
 export default async function ProvidersAdministrationPage({ searchParams }: ProvidersPageProps) {
   await require_employee_permission("contratistas:gestionar");
+  const t = await get_translator();
   const { estado = "" } = await searchParams;
-  const filter = statusFilters.find((item) => item.value === estado)?.value || undefined;
+  const filter = statusFilters.find((item) => item === estado) || undefined;
   const providers = await get_repositories().providers.list_providers(filter ? { status: filter } : undefined);
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Proveedores" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.sections.proveedores.title") },
         ]}
       />
       <PageHeader
-        title="Proveedores"
-        subtitle="Un proveedor que se registra queda pendiente hasta que lo apruebes. Mientras no esté activo, todo su personal permanece en semáforo rojo."
+        title={t("admin.sections.proveedores.title")}
+        subtitle={t("admin.providers.subtitle")}
       />
 
-      <nav aria-label="Filtrar por estatus" className="mb-4 flex flex-wrap gap-2 text-sm">
+      <nav aria-label={t("admin.providers.filterLabel")} className="mb-4 flex flex-wrap gap-2 text-sm">
         {statusFilters.map((item) => {
-          const selected = (filter ?? "") === item.value;
+          const selected = (filter ?? "") === item;
           return (
             <Link
-              key={item.value || "todos"}
-              href={item.value ? `/administracion/proveedores?estado=${item.value}` : "/administracion/proveedores"}
+              key={item || "todos"}
+              href={item ? `/administracion/proveedores?estado=${item}` : "/administracion/proveedores"}
               aria-current={selected ? "page" : undefined}
               className={`inline-flex min-h-11 items-center rounded-full border px-4 py-2 font-bold transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-navy motion-reduce:transition-none sm:min-h-10 ${
                 selected
@@ -69,7 +61,7 @@ export default async function ProvidersAdministrationPage({ searchParams }: Prov
                   : "border-neutral-dark/50 text-brand-navy hover:bg-neutral-light/40"
               }`}
             >
-              {item.label}
+              {item ? t(`admin.providers.filters.${item}`) : t("admin.providers.filters.all")}
             </Link>
           );
         })}
@@ -77,7 +69,7 @@ export default async function ProvidersAdministrationPage({ searchParams }: Prov
 
       {providers.length === 0 ? (
         <section className="mb-6 rounded-xl border border-neutral-light bg-white p-5 shadow-sm">
-          <p className="text-sm text-neutral-dark">No hay proveedores con ese filtro.</p>
+          <p className="text-sm text-neutral-dark">{t("admin.providers.empty")}</p>
         </section>
       ) : (
         <ul className="mb-6 space-y-3">
@@ -92,21 +84,21 @@ export default async function ProvidersAdministrationPage({ searchParams }: Prov
                     {provider.name}
                   </Link>
                   <p className="break-words text-sm text-neutral-dark">
-                    {provider.taxId} · {provider.contactEmail} · registrado {format_date(provider.createdAt)}
+                    {provider.taxId} · {provider.contactEmail} · {t("admin.providers.registered", { date: format_date(provider.createdAt) })}
                   </p>
                   <p className="mt-1 text-sm">
-                    <span className="font-bold text-brand-navy">Giro: </span>
-                    {provider.contractorTypes.map((code) => format_contractor_type(code, provider.otherContractorType)).join(", ")}
+                    <span className="font-bold text-brand-navy">{t("admin.providers.contractorType")}</span>
+                    {provider.contractorTypes.map((code) => get_contractor_type_label(t, code, provider.otherContractorType)).join(", ")}
                   </p>
                 </div>
-                <StatusBadge tone={statusTones[provider.status]}>{statusLabels[provider.status]}</StatusBadge>
+                <StatusBadge tone={statusTones[provider.status]}>{t(`admin.providers.status.${provider.status}`)}</StatusBadge>
               </div>
 
               <div className="flex flex-wrap items-start gap-3">
                   {(provider.status === "SUSPENDIDO" || provider.status === "PENDIENTE_VALIDACION") && (
                     <AdminForm
                       action={set_provider_status_action}
-                      submitLabel={provider.status === "PENDIENTE_VALIDACION" ? "Aprobar" : "Reactivar"}
+                      submitLabel={provider.status === "PENDIENTE_VALIDACION" ? t("admin.providers.approve") : t("admin.providers.reactivate")}
                     >
                       <input type="hidden" name="providerId" value={provider.id} />
                       <input type="hidden" name="status" value="ACTIVO" />
@@ -114,17 +106,17 @@ export default async function ProvidersAdministrationPage({ searchParams }: Prov
                   )}
                   {provider.status !== "SUSPENDIDO" && (
                     <div className="mt-3 min-w-0">
-                      <ProveedoresAccionDetalle label="Suspender" tone="danger">
-                        <AdminForm action={set_provider_status_action} submitLabel="Suspender" variant="danger">
+                      <ProveedoresAccionDetalle label={t("admin.providers.suspend")} tone="danger">
+                        <AdminForm action={set_provider_status_action} submitLabel={t("admin.providers.suspend")} variant="danger">
                           <input type="hidden" name="providerId" value={provider.id} />
                           <input type="hidden" name="status" value="SUSPENDIDO" />
                           <label htmlFor={`reason-${provider.id}`} className="mb-1 block text-sm font-bold text-brand-navy">
-                            Motivo
+                            {t("admin.common.reason")}
                           </label>
                           <input
                             id={`reason-${provider.id}`}
                             name="reason"
-                            placeholder="Motivo (obligatorio)"
+                            placeholder={t("admin.common.reasonRequired")}
                             required
                             className={inputClass}
                           />

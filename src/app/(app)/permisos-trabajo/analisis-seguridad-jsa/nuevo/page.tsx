@@ -59,12 +59,14 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
   const today = get_today_mx();
   const currentTime = get_time_mx(now);
   const permitType = find_permit_type(jsaSlug);
-  // Los errores de participantes del JSA están traducidos; los de contratista (`executor_*`) aún no.
+  // Errores de participantes y de contratista (`executor_*`); cualquier otro código conocido queda en español.
   const participantError = error === "certifications"
     ? t("jsa.form.errorCertifications")
     : is_message_key(es.participantErrors, error)
       ? t(`participantErrors.${error}`)
-      : pick_message(executorErrorMessages, error);
+      : is_message_key(es.executors.errors, error)
+        ? t(`executors.errors.${error}`)
+        : pick_message(executorErrorMessages, error);
 
   const legend = (
     <div className="mt-5 grid gap-3 text-xs lg:grid-cols-3">

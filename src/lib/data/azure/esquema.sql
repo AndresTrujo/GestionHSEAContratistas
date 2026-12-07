@@ -1507,6 +1507,8 @@ IF OBJECT_ID(N'dbo.suscripciones_push', N'U') IS NULL
     p256dh              nvarchar(200) NOT NULL,
     auth                nvarchar(100) NOT NULL,
     agente_usuario      nvarchar(500) NULL,
+    idioma              nvarchar(5) NOT NULL CONSTRAINT df_suscripciones_push_idioma DEFAULT N'es'
+                          CONSTRAINT ck_suscripciones_push_idioma CHECK (idioma IN (N'es', N'en')),
     creada_en           datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
     ultimo_uso_en       datetimeoffset(3) NULL,
     revocada_en         datetimeoffset(3) NULL,
@@ -1540,6 +1542,7 @@ IF OBJECT_ID(N'dbo.notificaciones_push', N'U') IS NULL
     dispositivos_enviados int NOT NULL DEFAULT 0,
     dispositivos_fallidos int NOT NULL DEFAULT 0,
     error                 nvarchar(2000) NULL,
+    idiomas               nvarchar(20) NULL,                  -- idiomas en que salió: 'es' | 'en' | 'en,es'
     enviada_en            datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET()
   );
 GO

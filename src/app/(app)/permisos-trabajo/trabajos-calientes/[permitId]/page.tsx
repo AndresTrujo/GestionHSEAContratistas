@@ -10,9 +10,9 @@ import { SignatureBox, format_date_time } from "@/components/permisos/SignatureB
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import {
   checklistAnswerLabels,
-  get_activity_labels,
   get_checklist_field,
   get_executors,
+  hotWorkActivities,
   hotWorkChecklist,
   get_valid_until,
   get_verification_key,
@@ -21,9 +21,11 @@ import {
   hotWorkVerificationCount,
 } from "@/config/trabajos_calientes";
 import type { ChecklistAnswer } from "@/config/trabajos_calientes";
+import { es } from "@/config/mensajes/es";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { signErrorMessages } from "@/lib/permisos/mensajes_firma";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { can_access_permit, can_edit_permit, require_permit_actor } from "@/lib/permisos/actor";
 import {
   register_post_inspection,
@@ -35,13 +37,9 @@ interface HotWorkDetailPageProps {
   searchParams: Promise<{ error?: string }>;
 }
 
-const errorMessages: Record<string, string> = {
-  ...signErrorMessages,
-  expired: "El permiso superó sus 12 horas de vigencia; ya no admite verificaciones.",
-  order: "Las firmas de autorización deben realizarse en orden: ejecución, responsable del área y HSE. Las verificaciones también se firman en orden.",
-  signature: "La firma no es válida; dibújala de nuevo.",
-  participant_not_you: "Solo la persona asignada puede firmar como ejecutante agregado.",
-};
+function is_checklist_answer(value: string): value is ChecklistAnswer {
+  return Object.hasOwn(checklistAnswerLabels, value);
+}
 
 export default async function HotWorkPermitDetailPage({
   params,
@@ -49,6 +47,8 @@ export default async function HotWorkPermitDetailPage({
 }: HotWorkDetailPageProps) {
   const { permitId } = await params;
   const { error } = await searchParams;
+  const t = await get_translator();
+  const locale = await get_locale();
   const repositories = get_repositories();
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
@@ -65,64 +65,78 @@ export default async function HotWorkPermitDetailPage({
   const canSignVerification = permit.status === "approved" && !isExpired;
   const canInspect = permit.status === "approved";
   const permitType = find_permit_type(hotWorkSlug);
+  // Los mensajes propios del formato tienen prioridad sobre los generales de firma (p. ej. `order`).
+  const errorMessage = is_message_key(es.hotWork.detail.errors, error)
+    ? t(`hotWork.detail.errors.${error}`)
+    : is_message_key(es.signErrors, error)
+      ? t(`signErrors.${error}`)
+      : undefined;
+  const selectedActivities = String(permit.fields.activities ?? "").split(",");
+  const activityLabels = hotWorkActivities
+    .filter((activity) => selectedActivities.includes(activity.slug))
+    .map((activity) => t(`hotWork.activities.${activity.slug}`));
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
-          { label: "Trabajos calientes", href: `/permisos-trabajo/${hotWorkSlug}` },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
+          { label: t("hotWork.breadcrumb"), href: `/permisos-trabajo/${hotWorkSlug}` },
           { label: String(permit.fields.folio) },
         ]}
       />
       <PermitDetailHeader
         folio={String(permit.fields.folio)}
-        typeName={permitType?.name ?? "Permiso de trabajos calientes"}
+        typeName={t(`permits.types.${hotWorkSlug}.name`)}
         formCode={permitType?.formCode}
         status={permit.status}
       >
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          {canEdit && <a href={`/permisos-trabajo/${hotWorkSlug}/nuevo?editar=${permit.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-neutral-light/40">Editar permiso</a>}
-          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label="Eliminar Permiso" />}
+          {canEdit && <a href={`/permisos-trabajo/${hotWorkSlug}/nuevo?editar=${permit.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-neutral-light/40">{t("hotWork.detail.edit")}</a>}
+          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label={t("hotWork.detail.delete")} />}
         </div>
-        {error && errorMessages[error] && <FormAlert>{errorMessages[error]}</FormAlert>}
+        {errorMessage && <FormAlert>{errorMessage}</FormAlert>}
         {validUntil && !isClosed && (
           <p
             className={`mb-5 rounded-xl border px-4 py-3 text-sm font-bold ${
               isExpired ? "border-red-300 bg-red-50 text-red-900" : "border-brand-green bg-green-50 text-green-900"
             }`}
           >
-            {isExpired ? "✕ Vigencia vencida el" : "✓ Vigente hasta el"} {format_date_time(validUntil.toISOString())}
+            {t(isExpired ? "hotWork.detail.expiredAt" : "hotWork.detail.validUntil", {
+              date: format_date_time(validUntil.toISOString(), locale),
+            })}
           </p>
         )}
       </PermitDetailHeader>
 
       <DetailCard
         items={[
-          { label: "Depto. / Compañía", value: String(permit.fields.department) },
-          { label: "Fecha", value: String(permit.fields.date) },
-          { label: "Área de trabajo o espacio", value: String(permit.fields.workArea) },
+          { label: t("hotWork.detail.department"), value: String(permit.fields.department) },
+          { label: t("hotWork.detail.date"), value: String(permit.fields.date) },
+          { label: t("hotWork.detail.workArea"), value: String(permit.fields.workArea) },
           {
-            label: "Solicitante",
+            label: t("hotWork.detail.requester"),
             value: (
               <>
                 {String(permit.fields.requesterName)} · {String(permit.fields.requesterPosition)}{" "}
-                <span className="text-sm text-neutral-dark">(registrado por {permit.requestedByEmployeeNumber})</span>
+                <span className="text-sm text-neutral-dark">
+                  {t("hotWork.detail.registeredBy", { employee: permit.requestedByEmployeeNumber })}
+                </span>
               </>
             ),
           },
-          { label: "Descripción del trabajo", value: String(permit.fields.description), wide: true },
-          { label: "Personas que ejecutan", value: executors.join(", ") },
-          { label: "Tipo de trabajo", value: get_activity_labels(permit).join(", ") },
-          { label: "Hora de inicio", value: String(permit.fields.startTime) },
-          { label: "Hora de terminación", value: String(permit.fields.endTime) },
+          { label: t("hotWork.detail.description"), value: String(permit.fields.description), wide: true },
+          { label: t("hotWork.detail.executors"), value: executors.join(", ") },
+          { label: t("hotWork.detail.activities"), value: activityLabels.join(", ") },
+          { label: t("hotWork.detail.startTime"), value: String(permit.fields.startTime) },
+          { label: t("hotWork.detail.endTime"), value: String(permit.fields.endTime) },
         ]}
       />
 
       <details className="group mb-6 rounded-xl border border-neutral-light bg-white shadow-sm">
         <summary className="flex min-h-14 cursor-pointer list-none items-center justify-between gap-3 rounded-xl px-5 py-3 hover:bg-neutral-light/15 [&::-webkit-details-marker]:hidden">
-          <h2 className="text-2xl uppercase">Lista de verificación</h2>
+          <h2 className="text-2xl uppercase">{t("hotWork.detail.checklistTitle")}</h2>
           <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-neutral-dark transition group-open:rotate-180 motion-reduce:transition-none">
             <path d="m6 9 6 6 6-6" />
           </svg>
@@ -130,16 +144,16 @@ export default async function HotWorkPermitDetailPage({
         <div className="space-y-4 border-t border-neutral-light px-5 py-4">
           {hotWorkChecklist.map((group) => (
             <div key={group.title}>
-              <h3 className="text-sm font-bold uppercase tracking-wide text-neutral-dark">{group.title}</h3>
+              <h3 className="text-sm font-bold uppercase tracking-wide text-neutral-dark">{t(`hotWork.checklistGroups.${group.items[0].number}`)}</h3>
               <ul className="divide-y divide-neutral-light/60 text-sm">
                 {group.items.map((item) => {
                   const answer = String(permit.fields[get_checklist_field(item.number)]);
                   return (
                     <li key={item.number} className="flex justify-between gap-4 py-2">
                       <span>
-                        {item.number}. {item.text}
+                        {item.number}. {t(`hotWork.checklist.${item.number}`)}
                       </span>
-                      <span className="shrink-0 font-bold">{checklistAnswerLabels[answer as ChecklistAnswer] ?? "—"}</span>
+                      <span className="shrink-0 font-bold">{is_checklist_answer(answer) ? t(`hotWork.answers.${answer}`) : "—"}</span>
                     </li>
                   );
                 })}
@@ -151,8 +165,8 @@ export default async function HotWorkPermitDetailPage({
 
       {addedExecutorPositions.length > 0 && (
         <div className="mb-6">
-          <SectionCard title="Firma de ejecutantes agregados">
-            <p className="mb-3 text-sm text-neutral-dark">Estas personas se incorporaron después de crear el permiso. Solo ellas tienen una firma individual pendiente; las firmas anteriores se conservan.</p>
+          <SectionCard title={t("executors.addedTitle")}>
+            <p className="mb-3 text-sm text-neutral-dark">{t("executors.addedDescription")}</p>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               {addedExecutorPositions.map((position) => (
                 <SignatureBox
@@ -160,7 +174,7 @@ export default async function HotWorkPermitDetailPage({
                   action={sign_hot_work_permit}
                   permit={permit}
                   signatureKey={`executor_participant_${position}`}
-                  label={String(permit.fields[`executor${position}`] ?? `Ejecutante ${position}`)}
+                  label={String(permit.fields[`executor${position}`] ?? t("executors.executor", { position }))}
                   canSign
                 />
               ))}
@@ -169,7 +183,7 @@ export default async function HotWorkPermitDetailPage({
         </div>
       )}
       <div className="mb-6">
-        <SectionCard title="Autorización" description="Las firmas requeridas de autorización pasan el permiso a Autorizado.">
+        <SectionCard title={t("hotWork.detail.approvalsTitle")} description={t("hotWork.detail.approvalsDescription")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {hotWorkApprovalSignatures.map((item) => (
               <SignatureBox
@@ -177,7 +191,7 @@ export default async function HotWorkPermitDetailPage({
                 key={item.key}
                 permit={permit}
                 signatureKey={item.key}
-                label={item.label}
+                label={t(`hotWork.approvals.${item.key}`)}
                 canSign={canSignApproval}
                 disabled={item.key === "tfs_executor" && permit.fields.requiresTfsWorkSignature === false}
               />
@@ -187,7 +201,7 @@ export default async function HotWorkPermitDetailPage({
       </div>
 
       <div className="mb-6">
-        <SectionCard title="Verificaciones" description="Se firman en orden mientras el permiso esté vigente.">
+        <SectionCard title={t("hotWork.detail.verificationsTitle")} description={t("hotWork.detail.verificationsDescription")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: hotWorkVerificationCount }, (_, index) => (
               <SignatureBox
@@ -195,7 +209,7 @@ export default async function HotWorkPermitDetailPage({
                 key={index}
                 permit={permit}
                 signatureKey={get_verification_key(index + 1)}
-                label={`${index + 1}. Verificación`}
+                label={t("hotWork.detail.verification", { number: index + 1 })}
                 canSign={canSignVerification}
               />
             ))}
@@ -204,42 +218,45 @@ export default async function HotWorkPermitDetailPage({
       </div>
 
       <div className="mb-6">
-        <SectionCard title="Inspección posterior">
+        <SectionCard title={t("hotWork.detail.inspectionTitle")}>
           <p className="mb-3 text-sm">
-            ¿Se realizó la inspección del área después de 30 minutos de haber finalizado el trabajo?
+            {t("hotWork.detail.inspectionQuestion")}
           </p>
           {permit.fields.postInspectionDone === null ? (
             canInspect ? (
               <form action={register_post_inspection} className="flex flex-wrap gap-3">
                 <input type="hidden" name="permitId" value={permit.id} />
                 <SubmitButton name="result" value="yes" className={primaryButtonClass}>
-                  Sí (cierra el permiso)
+                  {t("hotWork.detail.inspectionYes")}
                 </SubmitButton>
                 <SubmitButton name="result" value="no" className={secondaryButtonClass}>
-                  No
+                  {t("hotWork.detail.inspectionNo")}
                 </SubmitButton>
               </form>
             ) : (
-              <p className="text-sm text-neutral-dark">Disponible cuando el permiso esté autorizado.</p>
+              <p className="text-sm text-neutral-dark">{t("hotWork.detail.inspectionUnavailable")}</p>
             )
           ) : (
             <p className="text-sm font-bold">
-              {permit.fields.postInspectionDone ? "Sí" : "No"} · registrado por {String(permit.fields.postInspectionBy)} el{" "}
-              {format_date_time(String(permit.fields.postInspectionAt))}
-              {!permit.fields.postInspectionDone && !isClosed && " (puede volver a registrarse)"}
+              {t("hotWork.detail.inspectionResult", {
+                done: permit.fields.postInspectionDone ? "yes" : "no",
+                name: String(permit.fields.postInspectionBy),
+                date: format_date_time(String(permit.fields.postInspectionAt), locale),
+              })}
+              {!permit.fields.postInspectionDone && !isClosed && t("hotWork.detail.inspectionRetry")}
             </p>
           )}
         </SectionCard>
       </div>
 
-      <SectionCard title="Historial">
+      <SectionCard title={t("hotWork.detail.historyTitle")}>
         <ol className="space-y-2 border-l-2 border-neutral-light pl-4 text-sm">
           {events.map((event) => (
             <li key={event.id}>
               <span className="font-bold">{String(event.details.event ?? event.action)}</span>
               {event.details.key ? ` (${String(event.details.key)})` : ""}
               <span className="block text-xs text-neutral-dark">
-                {format_date_time(event.occurredAt)} · {event.actorId}
+                {format_date_time(event.occurredAt, locale)} · {event.actorId}
               </span>
             </li>
           ))}

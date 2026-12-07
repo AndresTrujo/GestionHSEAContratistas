@@ -54,12 +54,12 @@ export function create_notification_repository(store: NotificationStore): Notifi
       }
     },
     async append_log(entry) {
-      const saved: NotificationLogEntry = { ...entry, recipient: { ...entry.recipient }, id: crypto.randomUUID() };
+      const saved: NotificationLogEntry = { ...entry, recipient: { ...entry.recipient }, locales: [...entry.locales], id: crypto.randomUUID() };
       store.log.push(saved);
       return { ...saved };
     },
     async list_log_by_permit(permitId) {
-      return store.log.filter((item) => item.permitId === permitId).map((item) => ({ ...item }));
+      return store.log.filter((item) => item.permitId === permitId).map((item) => ({ ...item, locales: [...item.locales] }));
     },
     async try_acquire_lease(taskName, instanceId, seconds) {
       const now = Date.now();

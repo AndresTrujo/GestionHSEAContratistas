@@ -15,6 +15,9 @@ import {
   stopSlug,
 } from "@/config/observacion_stop";
 import { find_permit_type } from "@/config/tipos_permiso";
+import { permisosConfinadosStopCelularEs } from "@/config/mensajes/permisos_confinados_stop_celular";
+import { get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { require_permit_actor } from "@/lib/permisos/actor";
 import { load_executor_options } from "@/lib/permisos/ejecutantes";
 import { create_stop_observation } from "@/lib/permisos/observacion_stop_acciones";
@@ -27,6 +30,7 @@ export default async function NewStopObservationPage({
   searchParams,
 }: NewStopPageProps) {
   const { error } = await searchParams;
+  const t = await get_translator();
   const executorOptions = await load_executor_options(await require_permit_actor());
   const today = get_today_mx();
   const permitType = find_permit_type(stopSlug);
@@ -35,63 +39,49 @@ export default async function NewStopObservationPage({
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
-          { label: "Observación preventiva STOP", href: `/permisos-trabajo/${stopSlug}` },
-          { label: "Nueva" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
+          { label: t("stop.breadcrumb"), href: `/permisos-trabajo/${stopSlug}` },
+          { label: t("stop.form.newBreadcrumb") },
         ]}
       />
       <PageHeader
-        title="Seguridad en el trabajo por la observación preventiva"
+        title={t("stop.form.title")}
         eyebrow={
           permitType && (
             <span className="rounded-full bg-neutral-light/40 px-2.5 py-0.5 text-xs font-bold text-brand-navy">{permitType.formCode}</span>
           )
         }
-        subtitle="Las firmas del observado y del supervisor se registran después de crear la observación."
+        subtitle={t("stop.form.subtitle")}
       />
 
-      {error === "incomplete" && (
-        <FormAlert>
-          Completa todos los campos, marca al menos un acto, condición o aspecto
-          ambiental, y selecciona la clase del potencial de daño.
-        </FormAlert>
-      )}
-      {error === "people" && (
-        <FormAlert>
-          Alguna de las personas elegidas no existe o está inactiva. Revisa al observador, al observado y al supervisor.
-        </FormAlert>
-      )}
-      {error === "observed_not_green" && (
-        <FormAlert>Solo puede ser observado un colaborador de proveedor con semáforo verde.</FormAlert>
-      )}
-      {error === "same_people" && (
-        <FormAlert>El observado no puede ser el observador, el supervisor ni quien registra la observación.</FormAlert>
+      {is_message_key(permisosConfinadosStopCelularEs.stop.form.errors, error) && (
+        <FormAlert>{t(`stop.form.errors.${error}`)}</FormAlert>
       )}
 
       <form action={create_stop_observation} className="space-y-6">
-        <SectionCard step={1} title="Datos generales" description="Quién observa, dónde y cuándo.">
+        <SectionCard step={1} title={t("stop.form.generalTitle")} description={t("stop.form.generalDescription")}>
           <div className="grid gap-4 sm:grid-cols-2">
             <PermitAreaField />
-            <PermitField label="Fecha" name="date" type="date" defaultValue={today} />
-            <PermitField label="Ubicación del acto / condición" name="location" />
+            <PermitField label={t("stop.form.date")} name="date" type="date" defaultValue={today} />
+            <PermitField label={t("stop.form.location")} name="location" />
             <RequesterUnitField name="company" />
           </div>
         </SectionCard>
 
-        <SectionCard step={2} title="Personas" description="Observador y supervisor son personal TFS; el observado puede ser TFS o de un proveedor.">
+        <SectionCard step={2} title={t("stop.form.peopleTitle")} description={t("stop.form.peopleDescription")}>
           <StopPeopleFields options={executorOptions} />
         </SectionCard>
 
         <SectionCard
           step={3}
-          title="Actos, condiciones y aspectos"
-          description="Marca al menos uno; puedes agregar otros en el campo correspondiente."
+          title={t("stop.form.categoriesTitle")}
+          description={t("stop.form.categoriesDescription")}
         >
           <div className="space-y-4">
             {stopCategories.map((category) => (
               <fieldset key={category.key} className="rounded-xl border border-neutral-light p-4">
-                <legend className="px-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{category.title}</legend>
+                <legend className="px-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t(`stop.categories.${category.key}`)}</legend>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {category.items.map((item) => (
                     <label
@@ -99,13 +89,13 @@ export default async function NewStopObservationPage({
                       className="flex min-h-11 items-center gap-2 rounded-lg border border-neutral-light px-3 text-sm sm:min-h-10"
                     >
                       <input type="checkbox" name={category.key} value={item.slug} className="h-4 w-4" />
-                      {item.label}
+                      {t(`stop.items.${item.slug}`)}
                     </label>
                   ))}
                   <input
                     name={`${category.key}Other`}
-                    placeholder="Otro"
-                    aria-label={`Otro (${category.title})`}
+                    placeholder={t("stop.form.other")}
+                    aria-label={t("stop.form.otherAria", { category: t(`stop.categories.${category.key}`) })}
                     className={inputClass}
                   />
                 </div>
@@ -114,16 +104,16 @@ export default async function NewStopObservationPage({
           </div>
         </SectionCard>
 
-        <SectionCard step={4} title="Descripción">
+        <SectionCard step={4} title={t("stop.form.descriptionTitle")}>
           <label htmlFor="campo-description" className={labelClass}>
-            Descripción del acto / condición insegura
+            {t("stop.form.descriptionLabel")}
           </label>
           <textarea id="campo-description" name="description" required rows={5} className={inputClass} />
         </SectionCard>
 
-        <SectionCard step={5} title="Calificación del potencial de daño" description="Selecciona una clase.">
+        <SectionCard step={5} title={t("stop.form.damageTitle")} description={t("stop.form.damageDescription")}>
           <fieldset>
-            <legend className="sr-only">Clase del potencial de daño</legend>
+            <legend className="sr-only">{t("stop.form.damageLegend")}</legend>
             <div className="space-y-2">
               {damageClasses.map((item) => (
                 <label
@@ -132,24 +122,24 @@ export default async function NewStopObservationPage({
                 >
                   <input type="radio" name="damageClass" value={item.value} required className="mt-1 h-4 w-4" />
                   <span className={`w-24 shrink-0 rounded px-2 py-1 text-center font-bold ${item.className}`}>
-                    {item.level} · {item.value}
+                    {t(`stop.damage.${item.value}.level`)} · {item.value}
                   </span>
-                  <span>{item.description}</span>
+                  <span>{t(`stop.damage.${item.value}.description`)}</span>
                 </label>
               ))}
             </div>
           </fieldset>
         </SectionCard>
 
-        <SectionCard step={6} title="Acciones y compromisos">
+        <SectionCard step={6} title={t("stop.form.actionsTitle")}>
           <label htmlFor="campo-actions" className={labelClass}>
-            Acciones inmediatas tomadas, recomendaciones o compromisos
+            {t("stop.form.actionsLabel")}
           </label>
           <textarea id="campo-actions" name="actions" required rows={5} className={inputClass} />
         </SectionCard>
 
-        <SubmitButton className={`${primaryButtonClass} px-8`} pendingLabel="Creando…">
-          Crear observación
+        <SubmitButton className={`${primaryButtonClass} px-8`} pendingLabel={t("stop.form.creating")}>
+          {t("stop.form.create")}
         </SubmitButton>
       </form>
     </>

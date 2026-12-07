@@ -97,3 +97,93 @@ export const privacyNoticeSections: PrivacyNoticeSection[] = [
     ],
   },
 ];
+
+/**
+ * Traducción de cortesía al inglés, solo para mostrarla. La versión en español es la jurídicamente vinculante: es la
+ * que se acepta y la que entra en el sha256 de cada aceptación. Al cambiar el texto en español, actualiza también este.
+ */
+export const privacyNoticeSectionsEn: PrivacyNoticeSection[] = [
+  {
+    heading: "Privacy notice",
+    paragraphs: [
+      'In compliance with the provisions of the Federal Law on the Protection of Personal Data Held by Private Parties (the "Data Protection Law"), TFS Turbine Field Solutions, S.A. DE C.V. makes this Privacy Notice available to you regarding the processing of your personal data:',
+    ],
+  },
+  {
+    heading: "1. Party responsible for processing personal data",
+    paragraphs: [
+      "TFS TURBINE FIELD SOLUTIONS, S.A. DE C.V. (hereinafter TFS Turbine Field Solutions), with its address at Avenida Framboyanes, number 3303, Ciudad Industrial Bruno Pagliai, Veracruz, Veracruz de Ignacio de la Llave, Postal Code 91697, is responsible for the processing of your personal data and for its protection, under the terms of the Data Protection Law.",
+      "For any question or inquiry related to the processing of your personal data, you may contact the Legal department of TFS Turbine Field Solutions by email at aviso.privacidad@tfscorp.mx.",
+    ],
+  },
+  {
+    heading: "2. Purposes of the processing of personal data",
+    paragraphs: [
+      "TFS Turbine Field Solutions, in compliance with the provisions of the Data Protection Law, informs you that the personal data provided to it will be processed for the following purposes:",
+      "I. To provide the products and/or services you have requested or contracted, and to follow up on requests, quotations and other activities related to the business relationship.",
+      "II. To analyze possible negotiations and, where applicable, enter into contracts and other legal acts related to the business relationship.",
+      "III. To evaluate the quality of the products and services offered by TFS Turbine Field Solutions.",
+      "IV. To comply with requests made to TFS Turbine Field Solutions by competent authorities, as well as with any applicable legal obligations.",
+      "V. To keep the information and databases of TFS Turbine Field Solutions up to date.",
+      "VI. In the case of employees, to compile and keep their employment files up to date, and to have the information of the emergency contacts they provide, in order to establish communication in the event of an emergency.",
+      "VII. To fulfill and enforce the obligations arising from the contractual and business relationships that TFS Turbine Field Solutions maintains with Grupo Empresarial Nuvoil.",
+      "VIII. To provide information about the products and/or services offered by TFS Turbine Field Solutions, as well as about promotions, news and other commercial information.",
+      "IX. Any other purposes that may apply and are disclosed to the data subject in accordance with the Data Protection Law.",
+    ],
+  },
+  {
+    heading: "3. Personal data that may be collected",
+    paragraphs: [
+      "For the purposes mentioned, TFS Turbine Field Solutions may collect your personal data in different ways, whether provided directly by you, in person, by telephone or electronically, or through other sources permitted by the applicable personal data protection legislation. The personal data that TFS Turbine Field Solutions may request in order to carry out the purposes mentioned above are the following: name, nationality, address, marital status, Federal Taxpayer Registry (RFC) number (where applicable), email address, landline number, cellphone number, age, names of relatives and their landline and mobile numbers, place of birth, sex, C.U.R.P., professional license number, occupation, academic background and work experience.",
+      "In the case of visitors to the facilities of TFS Turbine Field Solutions, only the name, the type and number of the identification presented, the company or organization they come from, the reason for the visit and the time of entry and exit will be collected, in order to control access and maintain the security of the facilities. The identification is presented only for verification and will not be retained by TFS Turbine Field Solutions.",
+      "TFS Turbine Field Solutions does not ordinarily collect sensitive personal data. However, should it be necessary to collect this type of data, the express written consent of the data subject will be obtained for its processing, through their handwritten signature, electronic signature or any authentication mechanism, in accordance with the provisions of the Data Protection Law. Likewise, TFS Turbine Field Solutions undertakes to: (i) process such data under the applicable security, accountability and confidentiality measures; and (ii) use it only for the purposes that justify its processing and in accordance with the provisions of the Data Protection Law.",
+    ],
+  },
+  {
+    heading: "4. Security measures",
+    paragraphs: [
+      "TFS Turbine Field Solutions, as the party responsible for processing your personal data, implements administrative, technical and physical security measures to protect the personal data under its responsibility and to prevent its damage, loss, alteration, destruction or unauthorized access, use or processing, in accordance with the applicable legal provisions and the company’s internal policies.",
+    ],
+  },
+  {
+    heading: "5. Exercise of the rights of access, rectification, cancellation and objection (ARCO rights)",
+    paragraphs: [
+      "You may at any time exercise your rights of access, rectification, cancellation and objection (ARCO rights), as well as revoke any consent you may have given us for the processing of your personal data, except in the cases of exception provided for in the applicable legislation.",
+      "To learn about the procedure, requirements and deadlines for exercising your ARCO rights and/or revoking your consent, you may submit your request by email to aviso.privacidad@tfscorp.mx, stating the right you wish to exercise and providing the information necessary to handle it. The request will be handled in accordance with the deadlines and terms established in the Data Protection Law and other applicable provisions. The corresponding decision will be communicated to the data subject through the email address provided for that purpose.",
+    ],
+  },
+  {
+    heading: "6. Limitation of the use or disclosure of your personal data",
+    paragraphs: [
+      "You may at any time request the limitation of the use or disclosure of your personal data by sending a request to the email address aviso.privacidad@tfscorp.mx, stating the limitation you wish to make. TFS Turbine Field Solutions will process your request and, where applicable, will apply the corresponding limitation, informing you of it by the same means.",
+    ],
+  },
+  {
+    heading: "7. Data transfers",
+    paragraphs: [
+      "Your personal data may be transferred and processed inside and outside the country by TFS Turbine Field Solutions, as well as by the companies that make up Grupo Empresarial Nuvoil. Likewise, your personal data may be transferred to competent authorities when required in the exercise of their powers, as well as in the other cases permitted or provided for by the applicable legislation.",
+      "Any third parties that receive your personal data will be obliged to process it in accordance with the applicable personal data protection provisions and only for the corresponding purposes.",
+      "When it is necessary to obtain your consent to make a transfer of your personal data, TFS Turbine Field Solutions will request it under the terms established by the applicable legislation.",
+    ],
+  },
+  {
+    heading: "8. Use of cookies",
+    paragraphs: [
+      'This website uses "cookies", which are text files stored on your device when you visit our website and which make it possible to obtain information related to your browsing, as well as to facilitate and improve your user experience. You can accept, reject, block or delete cookies through your web browser settings. However, please note that disabling certain cookies may affect the operation or availability of some features of our website.',
+    ],
+  },
+  {
+    heading: "9. Consent",
+    paragraphs: [
+      "When the processing of your personal data requires your consent, TFS Turbine Field Solutions will request it under the terms established by the applicable legislation. In cases where the legislation allows consent to be obtained tacitly, it will be deemed granted when the data subject does not express their objection to the processing of their personal data by email to aviso.privacidad@tfscorp.mx.",
+    ],
+  },
+  {
+    heading: "10. Changes to the privacy notice",
+    paragraphs: [
+      "TFS Turbine Field Solutions may modify or update this Privacy Notice in order to adapt, improve and/or update it in accordance with new legislative provisions, internal policies or new company requirements. Any modification will be communicated through its publication on the website www.tfscorp.com.mx.",
+      "TFS TURBINE FIELD SOLUTIONS, S.A. DE C.V.",
+      "Date of last update: October 8, 2026",
+    ],
+  },
+];

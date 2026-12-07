@@ -20,7 +20,8 @@ import { verify_access_token } from "@/lib/acceso/token_acceso";
 import { delete_employee_photo, upload_employee_photo } from "@/lib/colaboradores/foto";
 import { format_duration, get_worked_ms } from "./horas";
 import { delete_document_file, upload_document } from "@/lib/documentos/servicio";
-import { parse_employees_csv } from "./csv";
+import { get_translator } from "@/lib/idioma/idioma";
+import { maxImportRows, parse_employees_csv } from "./csv";
 
 function read_text(formData: FormData, name: string): string {
   const value = formData.get(name);
@@ -56,7 +57,8 @@ async function run_action(
   // El control de contratistas es del administrador del proveedor; un colaborador solo usa permisos de trabajo
   // (y las acciones que, como subir su propia foto, lo permiten expresamente).
   if (session.kind === "USUARIO_PROVEEDOR" && !session.isAdministrator && !options?.allowProviderMember) {
-    return { ok: false, message: "Solo el administrador del proveedor puede gestionar el personal y los documentos." };
+    const t = await get_translator();
+    return { ok: false, message: t("contractors.actions.onlyProviderAdmin") };
   }
   try {
     const outcome = await work(session, to_actor(session));
@@ -140,10 +142,10 @@ export async function add_provider_employee_action(_previous: ActionState, formD
       actor,
     );
     const account = await create_employee_account(providerId, employee, actor);
-    const base = "Colaborador agregado. Queda en semáforo rojo hasta cargar y validar su documentación.";
+    const t = await get_translator();
     return "error" in account
-      ? `${base} No se pudo generar su cuenta de acceso (${account.error}). Pide a HSEA que la cree.`
-      : { message: `${base} Se generó su cuenta de acceso.`, credentials: [account] };
+      ? t("contractors.actions.employeeAddedNoAccount", { error: account.error })
+      : { message: t("contractors.actions.employeeAddedWithAccount"), credentials: [account] };
   });
 }
 
@@ -151,17 +153,25 @@ export async function import_provider_employees_action(_previous: ActionState, f
   const providerId = read_id(formData, "providerId");
   return run_action([`/contratistas/${providerId}/personal`], async (session, actor) => {
     assert_can_register_employees(session, providerId);
+    const t = await get_translator();
     const file = formData.get("file");
-    if (!(file instanceof File) || file.size === 0) throw new ValidationError("Selecciona el archivo CSV");
-    if (file.size > 1024 * 1024) throw new ValidationError("El archivo CSV excede 1 MB");
+    if (!(file instanceof File) || file.size === 0) throw new ValidationError(t("contractors.actions.selectCsv"));
+    if (file.size > 1024 * 1024) throw new ValidationError(t("contractors.actions.csvTooLarge"));
 
     const parsed = parse_employees_csv(await file.text());
+    if (parsed.errorCode) throw new ValidationError(t(`contractors.actions.csv.${parsed.errorCode}`, { max: maxImportRows }));
     if (parsed.error) throw new ValidationError(parsed.error);
-    if (parsed.rows.length === 0) throw new ValidationError("El archivo no trae renglones de colaboradores");
+    if (parsed.rows.length === 0) throw new ValidationError(t("contractors.actions.csvNoRows"));
 
     const result = await get_repositories().providerEmployees.import_employees(providerId, parsed.rows, actor);
-    const rejected = result.rejected.slice(0, 10).map((item) => `renglón ${item.row + 1}: ${item.reason}`);
-    const more = result.rejected.length > rejected.length ? ` (y ${result.rejected.length - rejected.length} más)` : "";
+    // El motivo de cada renglón rechazado viene del repositorio (se muestra tal cual).
+    const rejected = result.rejected
+      .slice(0, 10)
+      .map((item) => t("contractors.actions.rejectedRow", { row: item.row + 1, reason: item.reason }));
+    const more =
+      result.rejected.length > rejected.length
+        ? t("contractors.actions.andMore", { count: result.rejected.length - rejected.length })
+        : "";
 
     const credentials: AccountCredentials[] = [];
     const accountErrors: string[] = [];
@@ -172,12 +182,18 @@ export async function import_provider_employees_action(_previous: ActionState, f
     }
     const accountNote =
       accountErrors.length > 0
-        ? ` A ${accountErrors.length} no se les pudo generar la cuenta (${accountErrors[0]}). Pide a HSEA que las cree.`
+        ? t("contractors.actions.accountNote", { count: accountErrors.length, error: accountErrors[0] ?? "" })
         : "";
     const message =
       result.rejected.length === 0
-        ? `Se agregaron ${result.created.length} colaboradores.${accountNote}`
-        : `Se agregaron ${result.created.length}; se rechazaron ${result.rejected.length}: ${rejected.join("; ")}${more}.${accountNote}`;
+        ? t("contractors.actions.importedAll", { count: result.created.length, note: accountNote })
+        : t("contractors.actions.importedPartial", {
+            created: result.created.length,
+            rejected: result.rejected.length,
+            details: rejected.join("; "),
+            more,
+            note: accountNote,
+          });
     return { message, credentials };
   });
 }
@@ -186,7 +202,7 @@ export async function deactivate_provider_employee_action(_previous: ActionState
   const providerId = read_id(formData, "providerId");
   return run_action([`/contratistas/${providerId}/personal`], async (_session, actor) => {
     await get_repositories().providerEmployees.deactivate_employee(read_id(formData, "employeeId"), read_text(formData, "reason"), actor);
-    return "Colaborador dado de baja.";
+    return (await get_translator())("contractors.actions.employeeDeactivated");
   });
 }
 
@@ -202,9 +218,10 @@ export async function reactivate_provider_employee_action(_previous: ActionState
       }
       const employee = await get_repositories().providerEmployees.get_employee(employeeId);
       // El colaborador debe pertenecer al proveedor de la ficha (las rutas a revalidar salen de él).
-      if (!employee || employee.providerId !== providerId) throw new ValidationError("Solicitud inválida");
+      const t = await get_translator();
+      if (!employee || employee.providerId !== providerId) throw new ValidationError(t("contractors.actions.invalidRequest"));
       await get_repositories().providerEmployees.reactivate_employee(employeeId, read_text(formData, "reason"), actor);
-      return "Colaborador reactivado.";
+      return t("contractors.actions.employeeReactivated");
     },
   );
 }
@@ -222,10 +239,11 @@ export async function upload_employee_photo_action(_previous: ActionState, formD
       if (session.kind === "USUARIO_PROVEEDOR" && !session.isAdministrator && session.providerEmployeeId !== employeeId) {
         throw new AccessDeniedError("ser el propio colaborador o el administrador del proveedor");
       }
+      const t = await get_translator();
       const file = formData.get("file");
-      if (!(file instanceof File)) throw new ValidationError("Selecciona una fotografía");
+      if (!(file instanceof File)) throw new ValidationError(t("contractors.actions.selectPhoto"));
       await upload_employee_photo(employeeId, file, actor);
-      return "Fotografía guardada.";
+      return t("contractors.actions.photoSaved");
     },
     { allowProviderMember: true },
   );
@@ -235,7 +253,7 @@ export async function delete_employee_photo_action(_previous: ActionState, formD
   const returnPath = read_text(formData, "returnPath");
   return run_action(returnPath ? [returnPath] : [], async (_session, actor) => {
     await delete_employee_photo(read_id(formData, "employeeId"), read_text(formData, "reason"), actor);
-    return "Fotografía eliminada. Sin fotografía no se genera la pantalla de acceso.";
+    return (await get_translator())("contractors.actions.photoDeleted");
   });
 }
 
@@ -248,7 +266,7 @@ export async function set_work_types_action(_previous: ActionState, formData: Fo
       .filter((value): value is string => typeof value === "string")
       .filter(is_work_type_code);
     await get_repositories().providerEmployees.set_work_types(employeeId, workTypes, actor);
-    return "Trabajos específicos actualizados. Cada uno exige su DC-3.";
+    return (await get_translator())("contractors.actions.workTypesUpdated");
   });
 }
 
@@ -269,7 +287,7 @@ export async function add_equipment_action(_previous: ActionState, formData: For
       },
       actor,
     );
-    return "Equipo motorizado agregado. Sube sus documentos para ponerlo en semáforo amarillo.";
+    return (await get_translator())("contractors.actions.equipmentAdded");
   });
 }
 
@@ -277,7 +295,7 @@ export async function deactivate_equipment_action(_previous: ActionState, formDa
   const providerId = read_id(formData, "providerId");
   return run_action([`/contratistas/${providerId}/equipos`], async (_session, actor) => {
     await get_repositories().equipment.deactivate_equipment(read_id(formData, "equipmentId"), read_text(formData, "reason"), actor);
-    return "Equipo motorizado dado de baja.";
+    return (await get_translator())("contractors.actions.equipmentDeactivated");
   });
 }
 
@@ -294,11 +312,12 @@ function read_subject(formData: FormData): DocumentSubject {
 export async function upload_document_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
   const returnPath = read_text(formData, "returnPath");
   return run_action(returnPath ? [returnPath] : [], async (_session, actor) => {
+    const t = await get_translator();
     const file = formData.get("file");
-    if (!(file instanceof File)) throw new ValidationError("Selecciona un archivo");
+    if (!(file instanceof File)) throw new ValidationError(t("contractors.actions.selectFile"));
     const documentTypeCode = read_text(formData, "documentTypeCode");
     const type = find_document_type(documentTypeCode);
-    if (!type) throw new ValidationError("Tipo de documento desconocido");
+    if (!type) throw new ValidationError(t("contractors.actions.unknownDocumentType"));
 
     const { version } = await upload_document(
       {
@@ -310,7 +329,7 @@ export async function upload_document_action(_previous: ActionState, formData: F
       },
       actor,
     );
-    return `Documento cargado (versión ${version.versionNumber}). Queda en revisión.`;
+    return t("contractors.actions.documentUploaded", { version: version.versionNumber });
   });
 }
 
@@ -318,13 +337,14 @@ export async function review_document_action(_previous: ActionState, formData: F
   // Se puede revisar desde la bandeja o desde la documentación de cada colaborador o equipo.
   const returnPath = read_text(formData, "returnPath");
   return run_employee_action(returnPath ? ["/contratistas/revision", returnPath] : ["/contratistas/revision"], async (employeeNumber) => {
+    const t = await get_translator();
     const result = read_text(formData, "result");
-    if (result !== "APROBADO" && result !== "RECHAZADO") throw new ValidationError("Resultado inválido");
+    if (result !== "APROBADO" && result !== "RECHAZADO") throw new ValidationError(t("contractors.actions.invalidResult"));
     await get_repositories().documents.review_version(
       { versionId: read_text(formData, "versionId"), result: result as ReviewResult, reason: read_optional(formData, "reason") },
       employeeNumber,
     );
-    return result === "APROBADO" ? "Documento aprobado." : "Documento rechazado; el proveedor deberá subir uno nuevo.";
+    return result === "APROBADO" ? t("contractors.actions.documentApproved") : t("contractors.actions.documentRejected");
   });
 }
 
@@ -333,7 +353,7 @@ export async function delete_document_file_action(_previous: ActionState, formDa
   const returnPath = read_text(formData, "returnPath");
   return run_action(returnPath ? [returnPath] : [], async (_session, actor) => {
     await delete_document_file(read_text(formData, "versionId"), read_text(formData, "reason"), actor);
-    return "Archivo eliminado. Se conserva el registro del documento para trazabilidad.";
+    return (await get_translator())("contractors.actions.fileDeleted");
   });
 }
 
@@ -342,7 +362,7 @@ export async function revoke_review_action(_previous: ActionState, formData: For
   const returnPath = read_text(formData, "returnPath");
   return run_employee_action(returnPath ? [returnPath, "/contratistas/revision"] : ["/contratistas/revision"], async (employeeNumber) => {
     await get_repositories().documents.revoke_review(read_text(formData, "versionId"), read_text(formData, "reason"), employeeNumber);
-    return "Aprobación revocada. El documento queda sin vigencia (semáforo en rojo) hasta que el proveedor suba uno nuevo.";
+    return (await get_translator())("contractors.actions.approvalRevoked");
   });
 }
 
@@ -358,9 +378,11 @@ export async function register_entry_action(_previous: ActionState, formData: Fo
       },
       employeeNumber,
     );
+    const t = await get_translator();
+    // El motivo de la denegación se guarda en la bitácora y se muestra tal cual.
     return entry.result === "PERMITIDO"
-      ? "Ingreso PERMITIDO registrado."
-      : `Ingreso DENEGADO registrado: ${entry.denialReason}.`;
+      ? t("contractors.actions.entryAllowed")
+      : t("contractors.actions.entryDenied", { reason: entry.denialReason ?? "" });
   });
 }
 
@@ -370,18 +392,21 @@ export async function register_entry_action(_previous: ActionState, formData: Fo
  */
 export async function register_exit_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
   return run_employee_action(["/contratistas/ingresos", "/contratistas/ingresos/historial"], async (employeeNumber) => {
+    const t = await get_translator();
     const entryId = read_text(formData, "entryId");
     const scannedEmployeeId = verify_access_token(read_text(formData, "token"));
-    if (scannedEmployeeId === null) throw new ValidationError("Escanea el QR del colaborador para registrar su salida");
+    if (scannedEmployeeId === null) throw new ValidationError(t("contractors.actions.scanQrForExit"));
 
     const { entries } = get_repositories();
     const open = (await entries.list_open_entries()).find((entry) => entry.id === entryId);
-    if (!open) throw new ValidationError("Ese ingreso ya no está abierto");
-    if (open.providerEmployeeId !== scannedEmployeeId) throw new ValidationError("El QR no corresponde a este colaborador");
+    if (!open) throw new ValidationError(t("contractors.actions.entryNotOpen"));
+    if (open.providerEmployeeId !== scannedEmployeeId) throw new ValidationError(t("contractors.actions.qrMismatch"));
 
     const closed = await entries.register_exit(entryId, employeeNumber);
     const worked = get_worked_ms(closed);
-    return worked === null ? "Salida registrada." : `Salida registrada. Tiempo en planta: ${format_duration(worked)}.`;
+    return worked === null
+      ? t("contractors.actions.exitRecorded")
+      : t("contractors.actions.exitRecordedTime", { duration: format_duration(worked) });
   });
 }
 
@@ -391,14 +416,15 @@ export async function register_exit_action(_previous: ActionState, formData: For
  */
 export async function register_manual_exit_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
   return run_employee_action(["/contratistas/ingresos", "/contratistas/ingresos/historial"], async (employeeNumber) => {
+    const t = await get_translator();
     const entryId = read_text(formData, "entryId");
     const reason = read_text(formData, "reason");
-    if (!reason) throw new ValidationError("Indica el motivo de la salida manual");
+    if (!reason) throw new ValidationError(t("contractors.actions.manualReasonRequired"));
     const closed = await get_repositories().entries.register_exit(entryId, employeeNumber, { manualReason: reason });
     const worked = get_worked_ms(closed);
     return worked === null
-      ? "Salida manual registrada."
-      : `Salida manual registrada. Tiempo en planta: ${format_duration(worked)}.`;
+      ? t("contractors.actions.manualExitRecorded")
+      : t("contractors.actions.manualExitRecordedTime", { duration: format_duration(worked) });
   });
 }
 
@@ -409,7 +435,8 @@ export async function register_manual_exit_action(_previous: ActionState, formDa
  * cuenta. Un campo oculto "website" atrapa a los robots simples (los humanos no lo ven ni lo llenan).
  */
 export async function register_provider_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
-  if (read_text(formData, "website")) return { ok: true, message: "Registro recibido." };
+  const t = await get_translator();
+  if (read_text(formData, "website")) return { ok: true, message: t("contractors.actions.registrationReceived") };
   const types = formData
     .getAll("contractorTypes")
     .filter((value): value is ContractorTypeCode => contractorTypes.some((type) => type.code === value));
@@ -429,7 +456,7 @@ export async function register_provider_action(_previous: ActionState, formData:
     });
     return {
       ok: true,
-      message: "Registro recibido. HSEA validará tu empresa y te entregará tu usuario y contraseña.",
+      message: t("contractors.actions.registrationReceivedFull"),
     };
   } catch (error) {
     if (is_expected_error(error)) return { ok: false, message: error.message };

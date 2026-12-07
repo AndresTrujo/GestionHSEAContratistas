@@ -18,32 +18,36 @@ import {
   revoke_pin_action,
   revoke_role_action,
 } from "@/lib/administracion/acciones";
-import { describe_area, format_date, roleScopeLabels } from "@/lib/administracion/etiquetas";
+import { describe_area, format_date, get_role_name, roleScopes } from "@/lib/administracion/etiquetas";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_employee_full_name, get_today_mx } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { pinLength, requireSigningPin } from "@/config/seguridad";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface EmployeeRolesPageProps {
   params: Promise<{ employeeNumber: string }>;
 }
 
-function get_assignment_status(assignment: RoleAssignment, today: string): string {
-  if (assignment.revokedAt) return "Revocado";
-  if (assignment.validUntil !== null && assignment.validUntil < today) return "Vencido";
-  if (assignment.validFrom > today) return "Futuro";
-  return "Vigente";
+type AssignmentStatus = "revoked" | "expired" | "future" | "current";
+
+function get_assignment_status(assignment: RoleAssignment, today: string): AssignmentStatus {
+  if (assignment.revokedAt) return "revoked";
+  if (assignment.validUntil !== null && assignment.validUntil < today) return "expired";
+  if (assignment.validFrom > today) return "future";
+  return "current";
 }
 
-const statusTones: Record<string, BadgeTone> = {
-  Vigente: "success",
-  Futuro: "info",
-  Vencido: "warning",
-  Revocado: "danger",
+const statusTones: Record<AssignmentStatus, BadgeTone> = {
+  current: "success",
+  future: "info",
+  expired: "warning",
+  revoked: "danger",
 };
 
 export default async function EmployeeRolesPage({ params }: EmployeeRolesPageProps) {
   await require_employee_permission("roles:administrar");
+  const t = await get_translator();
   const { employeeNumber } = await params;
   const repositories = get_repositories();
 
@@ -66,34 +70,34 @@ export default async function EmployeeRolesPage({ params }: EmployeeRolesPagePro
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Roles", href: "/administracion/roles" },
-          { label: `Empleado ${employeeNumber}` },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.roles.breadcrumb"), href: "/administracion/roles" },
+          { label: t("common.employeeDetail", { employeeNumber }) },
         ]}
       />
       <PageHeader
         title={get_employee_full_name(employee)}
-        eyebrow={!employee.active ? <StatusBadge tone="danger">INACTIVO</StatusBadge> : undefined}
-        subtitle={`Empleado ${employee.employeeNumber} · ${employee.jobTitle}`}
+        eyebrow={!employee.active ? <StatusBadge tone="danger">{t("admin.common.inactive")}</StatusBadge> : undefined}
+        subtitle={`${t("common.employeeDetail", { employeeNumber: employee.employeeNumber })} · ${employee.jobTitle}`}
       />
 
       <section className={cardClass}>
-        <h2 className="mb-3 text-xl uppercase">Roles asignados</h2>
+        <h2 className="mb-3 text-xl uppercase">{t("admin.employeeRoles.assignedTitle")}</h2>
         {assignments.length === 0 ? (
-          <p className="text-sm text-neutral-dark">Sin roles asignados.</p>
+          <p className="text-sm text-neutral-dark">{t("admin.employeeRoles.none")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className={`${tableClass} min-w-[52rem]`}>
               <thead>
                 <tr>
-                  <th className={thClass}>Rol</th>
-                  <th className={thClass}>Alcance</th>
-                  <th className={thClass}>Vigencia</th>
-                  <th className={thClass}>Estado</th>
-                  <th className={thClass}>Motivo / otorgado por</th>
+                  <th className={thClass}>{t("admin.common.role")}</th>
+                  <th className={thClass}>{t("admin.common.scope")}</th>
+                  <th className={thClass}>{t("admin.employeeRoles.validity")}</th>
+                  <th className={thClass}>{t("admin.common.status")}</th>
+                  <th className={thClass}>{t("admin.employeeRoles.reasonGrantedBy")}</th>
                   <th className={thClass}>
-                    <span className="sr-only">Acciones</span>
+                    <span className="sr-only">{t("admin.common.actions")}</span>
                   </th>
                 </tr>
               </thead>
@@ -102,27 +106,29 @@ export default async function EmployeeRolesPage({ params }: EmployeeRolesPagePro
                   const status = get_assignment_status(assignment, today);
                   return (
                     <tr key={assignment.id}>
-                      <td className={tdClass}>{roles.find((r) => r.id === assignment.roleId)?.name ?? assignment.roleCode}</td>
                       <td className={tdClass}>
-                        {assignment.scope === "GLOBAL" ? roleScopeLabels.GLOBAL : describe_area(assignment, catalog)}
+                        {get_role_name(assignment.roleCode, roles.find((r) => r.id === assignment.roleId)?.name ?? assignment.roleCode, t)}
                       </td>
                       <td className={tdClass}>
-                        {format_date(assignment.validFrom)} – {assignment.validUntil ? format_date(assignment.validUntil) : "sin fin"}
+                        {assignment.scope === "GLOBAL" ? t("admin.scopes.GLOBAL") : describe_area(assignment, catalog, t)}
                       </td>
                       <td className={tdClass}>
-                        <StatusBadge tone={statusTones[status] ?? "neutral"}>{status}</StatusBadge>
+                        {format_date(assignment.validFrom)} – {assignment.validUntil ? format_date(assignment.validUntil) : t("admin.employeeRoles.noEnd")}
+                      </td>
+                      <td className={tdClass}>
+                        <StatusBadge tone={statusTones[status]}>{t(`admin.employeeRoles.status.${status}`)}</StatusBadge>
                         {assignment.revokedAt && <span className="mt-1 block text-xs text-neutral-dark">{format_date(assignment.revokedAt)}</span>}
                       </td>
                       <td className={tdClass}>
                         {assignment.reason ?? "—"}
-                        <span className="block text-xs text-neutral-dark">por {assignment.grantedByEmployeeNumber}</span>
+                        <span className="block text-xs text-neutral-dark">{t("admin.employeeRoles.grantedBy", { employeeNumber: assignment.grantedByEmployeeNumber })}</span>
                       </td>
                       <td className={`${tdClass} min-w-64`}>
                         {!assignment.revokedAt && (
-                          <AdminForm action={revoke_role_action} submitLabel="Revocar" variant="danger">
+                          <AdminForm action={revoke_role_action} submitLabel={t("admin.employeeRoles.revoke")} variant="danger">
                             <input type="hidden" name="assignmentId" value={assignment.id} />
                             <input type="hidden" name="employeeNumber" value={employeeNumber} />
-                            <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+                            <input name="reason" placeholder={t("admin.common.reasonRequired")} required className={inputClass} />
                           </AdminForm>
                         )}
                       </td>
@@ -136,45 +142,44 @@ export default async function EmployeeRolesPage({ params }: EmployeeRolesPagePro
       </section>
 
       <section className={cardClass}>
-        <h2 className="mb-3 text-xl uppercase">Asignar rol</h2>
-        <AdminForm action={assign_role_action} submitLabel="Asignar rol" className="grid gap-3 sm:grid-cols-2">
+        <h2 className="mb-3 text-xl uppercase">{t("admin.employeeRoles.assignTitle")}</h2>
+        <AdminForm action={assign_role_action} submitLabel={t("admin.employeeRoles.assignSubmit")} className="grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="employeeNumber" value={employeeNumber} />
           <div>
-            <label htmlFor="roleCode" className={labelClass}>Rol</label>
+            <label htmlFor="roleCode" className={labelClass}>{t("admin.common.role")}</label>
             <select id="roleCode" name="roleCode" required className={inputClass}>
               {roles.filter((role) => role.active).map((role) => (
-                <option key={role.id} value={role.code}>{role.name}</option>
+                <option key={role.id} value={role.code}>{get_role_name(role.code, role.name, t)}</option>
               ))}
             </select>
           </div>
           <div>
-            <label htmlFor="scope" className={labelClass}>Alcance</label>
+            <label htmlFor="scope" className={labelClass}>{t("admin.common.scope")}</label>
             <select id="scope" name="scope" required className={inputClass} defaultValue="GLOBAL">
-              {Object.entries(roleScopeLabels).map(([value, label]) => (
-                <option key={value} value={value}>{label}</option>
+              {roleScopes.map((value) => (
+                <option key={value} value={value}>{t(`admin.scopes.${value}`)}</option>
               ))}
             </select>
           </div>
           <p className="rounded-lg bg-brand-cyan/15 px-3 py-2 text-xs text-brand-navy sm:col-span-2">
-            Elige solo el área que corresponde al alcance; los demás selectores se ignoran. Con alcance
-            “Toda la organización” no se elige ninguno.
+            {t("admin.employeeRoles.areaHint")}
           </p>
           <div>
-            <label htmlFor="commandLineId" className={labelClass}>Línea de mando</label>
+            <label htmlFor="commandLineId" className={labelClass}>{t("admin.common.commandLine")}</label>
             <select id="commandLineId" name="commandLineId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {lines.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="departmentId" className={labelClass}>Departamento</label>
+            <label htmlFor="departmentId" className={labelClass}>{t("admin.common.department")}</label>
             <select id="departmentId" name="departmentId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="subdepartmentId" className={labelClass}>Subdepartamento</label>
+            <label htmlFor="subdepartmentId" className={labelClass}>{t("admin.common.subdepartment")}</label>
             <select id="subdepartmentId" name="subdepartmentId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {subdepartments.map((subdepartment) => (
@@ -185,61 +190,60 @@ export default async function EmployeeRolesPage({ params }: EmployeeRolesPagePro
             </select>
           </div>
           <div>
-            <label htmlFor="validFrom" className={labelClass}>Vigente desde (opcional, por omisión hoy)</label>
+            <label htmlFor="validFrom" className={labelClass}>{t("admin.common.validFromOptional")}</label>
             <input id="validFrom" name="validFrom" type="date" className={inputClass} />
           </div>
           <div>
-            <label htmlFor="validUntil" className={labelClass}>Vigente hasta (opcional)</label>
+            <label htmlFor="validUntil" className={labelClass}>{t("admin.employeeRoles.validUntilOptional")}</label>
             <input id="validUntil" name="validUntil" type="date" className={inputClass} />
           </div>
           <div className="sm:col-span-2">
-            <label htmlFor="reason" className={labelClass}>Motivo (obligatorio)</label>
-            <input id="reason" name="reason" required className={inputClass} placeholder="Ej. Puesto: SUPERVISOR HSE" />
+            <label htmlFor="reason" className={labelClass}>{t("admin.common.reasonRequired")}</label>
+            <input id="reason" name="reason" required className={inputClass} placeholder={t("admin.employeeRoles.reasonPlaceholder")} />
           </div>
         </AdminForm>
       </section>
 
       {requireSigningPin && (
       <section className={cardClass}>
-        <h2 className="mb-1 text-xl uppercase">PIN de firma</h2>
+        <h2 className="mb-1 text-xl uppercase">{t("admin.employeeRoles.pinTitle")}</h2>
         <p className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-          Estado:
+          {t("admin.employeeRoles.pinStatus")}
           {!credential ? (
-            <StatusBadge tone="danger">Sin PIN (no puede firmar)</StatusBadge>
+            <StatusBadge tone="danger">{t("admin.employeeRoles.pinNone")}</StatusBadge>
           ) : credential.status === "BLOQUEADA" ? (
-            <StatusBadge tone="warning">Bloqueado hasta {format_date(credential.lockedUntil)}</StatusBadge>
+            <StatusBadge tone="warning">{t("admin.employeeRoles.pinLocked", { date: format_date(credential.lockedUntil) })}</StatusBadge>
           ) : (
-            <StatusBadge tone="success">Activo</StatusBadge>
+            <StatusBadge tone="success">{t("admin.employeeRoles.pinActive")}</StatusBadge>
           )}
           {credential && (
-            <span className="text-neutral-dark"> · activado el {format_date(credential.createdAt)} por {credential.activatedByEmployeeNumber}</span>
+            <span className="text-neutral-dark">{t("admin.employeeRoles.pinActivated", { date: format_date(credential.createdAt), employeeNumber: credential.activatedByEmployeeNumber })}</span>
           )}
         </p>
 
-        <AdminForm action={activate_pin_action} submitLabel={credential ? "Reiniciar PIN" : "Activar PIN"} className="mb-4 grid gap-3 sm:grid-cols-2">
+        <AdminForm action={activate_pin_action} submitLabel={credential ? t("admin.common.resetPin") : t("admin.common.activatePin")} className="mb-4 grid gap-3 sm:grid-cols-2">
           <input type="hidden" name="kind" value="EMPLEADO" />
           <input type="hidden" name="subject" value={employeeNumber} />
           <input type="hidden" name="returnPath" value={returnPath} />
           <p className="rounded-lg bg-brand-cyan/15 px-3 py-2 text-xs text-brand-navy sm:col-span-2">
-            La propia persona debe teclear su PIN ({pinLength} dígitos) en este momento. No lo anotes ni se lo
-            asignes tú: es lo que impide que otra persona firme en su nombre. Un PIN nuevo revoca el anterior.
+            {t("admin.employeeRoles.pinHint", { digits: pinLength })}
           </p>
           <div>
-            <label htmlFor="pin" className={labelClass}>PIN</label>
+            <label htmlFor="pin" className={labelClass}>{t("admin.common.pin")}</label>
             <input id="pin" name="pin" type="password" inputMode="numeric" autoComplete="off" maxLength={pinLength} required className={inputClass} />
           </div>
           <div>
-            <label htmlFor="confirmPin" className={labelClass}>Confirmar PIN</label>
+            <label htmlFor="confirmPin" className={labelClass}>{t("admin.common.confirmPin")}</label>
             <input id="confirmPin" name="confirmPin" type="password" inputMode="numeric" autoComplete="off" maxLength={pinLength} required className={inputClass} />
           </div>
         </AdminForm>
 
         {credential && (
-          <AdminForm action={revoke_pin_action} submitLabel="Revocar PIN" variant="danger">
+          <AdminForm action={revoke_pin_action} submitLabel={t("admin.common.revokePin")} variant="danger">
             <input type="hidden" name="kind" value="EMPLEADO" />
             <input type="hidden" name="subject" value={employeeNumber} />
             <input type="hidden" name="returnPath" value={returnPath} />
-            <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+            <input name="reason" placeholder={t("admin.common.reasonRequired")} required className={inputClass} />
           </AdminForm>
         )}
       </section>

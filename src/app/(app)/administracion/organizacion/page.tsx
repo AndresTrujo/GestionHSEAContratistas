@@ -19,10 +19,11 @@ import {
   create_subdepartment_action,
   end_area_role_action,
 } from "@/lib/administracion/acciones";
-import { format_date, roleScopeLabels } from "@/lib/administracion/etiquetas";
+import { format_date } from "@/lib/administracion/etiquetas";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface OrganizationPageProps {
   searchParams: Promise<{ q?: string }>;
@@ -30,6 +31,7 @@ interface OrganizationPageProps {
 
 export default async function OrganizationPage({ searchParams }: OrganizationPageProps) {
   await require_employee_permission("organizacion:administrar");
+  const t = await get_translator();
   const { q = "" } = await searchParams;
   const repositories = get_repositories();
 
@@ -63,14 +65,14 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
         {posts.map((post) => (
           <li key={post.id}>
             <span className="font-bold">{holderNames.get(post.employeeNumber) ?? post.employeeNumber}</span>
-            <span className="text-xs text-neutral-dark"> · {post.employeeNumber} · desde {format_date(post.validFrom)}</span>
+            <span className="text-xs text-neutral-dark">{t("admin.organization.since", { employeeNumber: post.employeeNumber, date: format_date(post.validFrom) })}</span>
             <details className="mt-1">
               <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-lg px-2 text-xs font-bold text-red-700 underline hover:bg-red-50 focus-visible:outline-brand-navy sm:min-h-10">
-                Cerrar cargo
+                {t("admin.organization.endPost")}
               </summary>
-              <AdminForm action={end_area_role_action} submitLabel="Cerrar cargo" variant="danger" className="mt-2">
+              <AdminForm action={end_area_role_action} submitLabel={t("admin.organization.endPost")} variant="danger" className="mt-2">
                 <input type="hidden" name="assignmentId" value={post.id} />
-                <input name="reason" placeholder="Motivo (obligatorio)" required className={inputClass} />
+                <input name="reason" placeholder={t("admin.common.reasonRequired")} required className={inputClass} />
               </AdminForm>
             </details>
           </li>
@@ -83,17 +85,17 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Organización" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.organization.breadcrumb") },
         ]}
       />
       <PageHeader
-        title="Organización y cargos de área"
-        subtitle="Gerente por línea de mando; encargados por departamento o subdepartamento (puede haber varios por área). Quien firma como encargado del área necesita además el rol ENCARGADO_AREA."
+        title={t("admin.organization.title")}
+        subtitle={t("admin.organization.subtitle")}
         actions={
           <Link href="/administracion/roles" className={secondaryButtonClass}>
-            Roles de firma
+            {t("admin.organization.rolesLink")}
           </Link>
         }
       />
@@ -105,24 +107,25 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
         >
           <span aria-hidden="true" className="text-lg font-bold leading-none">✕</span>
           <p>
-            Áreas sin encargado vigente: {departmentsWithoutManager.length} departamento(s) y{" "}
-            {subdepartmentsWithoutManager.length} subdepartamento(s). Un subdepartamento sin encargado propio
-            sigue cubierto por los encargados de su departamento.
+            {t("admin.organization.missingManagers", {
+              departments: departmentsWithoutManager.length,
+              subdepartments: subdepartmentsWithoutManager.length,
+            })}
           </p>
         </div>
       )}
 
       <DisclosureCard
-        title="Asignar cargo"
-        description="Busca al empleado y asígnale un cargo en una línea, departamento o subdepartamento."
+        title={t("admin.organization.assignTitle")}
+        description={t("admin.organization.assignDescription")}
         defaultOpen={q.trim() !== ""}
       >
         <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
-            <label htmlFor="q" className={labelClass}>Buscar empleado (para obtener su número)</label>
+            <label htmlFor="q" className={labelClass}>{t("admin.organization.searchLabel")}</label>
             <input id="q" name="q" defaultValue={q} className={inputClass} />
           </div>
-          <button type="submit" className={secondaryButtonClass}>Buscar</button>
+          <button type="submit" className={secondaryButtonClass}>{t("admin.common.search")}</button>
         </form>
         {results.length > 0 && (
           <ul className="mb-4 divide-y divide-neutral-light rounded-lg border border-neutral-light text-sm">
@@ -134,47 +137,47 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
           </ul>
         )}
 
-        <AdminForm action={assign_area_role_action} submitLabel="Asignar cargo" className="grid gap-3 sm:grid-cols-2">
+        <AdminForm action={assign_area_role_action} submitLabel={t("admin.organization.assignSubmit")} className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="employeeNumber" className={labelClass}>Número de empleado</label>
+            <label htmlFor="employeeNumber" className={labelClass}>{t("admin.organization.employeeNumber")}</label>
             <input id="employeeNumber" name="employeeNumber" inputMode="numeric" required className={inputClass} />
           </div>
           <div>
-            <label htmlFor="position" className={labelClass}>Cargo</label>
+            <label htmlFor="position" className={labelClass}>{t("admin.organization.position")}</label>
             <select id="position" name="position" className={inputClass} defaultValue="ENCARGADO">
-              <option value="ENCARGADO">Encargado (departamento o subdepartamento)</option>
-              <option value="GERENTE">Gerente (línea de mando)</option>
+              <option value="ENCARGADO">{t("admin.organization.positionManager")}</option>
+              <option value="GERENTE">{t("admin.organization.positionDirector")}</option>
             </select>
           </div>
           <div>
-            <label htmlFor="level" className={labelClass}>Nivel del área</label>
+            <label htmlFor="level" className={labelClass}>{t("admin.organization.level")}</label>
             <select id="level" name="level" className={inputClass} defaultValue="DEPARTAMENTO">
-              <option value="LINEA_MANDO">{roleScopeLabels.LINEA_MANDO}</option>
-              <option value="DEPARTAMENTO">{roleScopeLabels.DEPARTAMENTO}</option>
-              <option value="SUBDEPARTAMENTO">{roleScopeLabels.SUBDEPARTAMENTO}</option>
+              <option value="LINEA_MANDO">{t("admin.scopes.LINEA_MANDO")}</option>
+              <option value="DEPARTAMENTO">{t("admin.scopes.DEPARTAMENTO")}</option>
+              <option value="SUBDEPARTAMENTO">{t("admin.scopes.SUBDEPARTAMENTO")}</option>
             </select>
           </div>
           <div>
-            <label htmlFor="validFrom" className={labelClass}>Vigente desde (opcional, por omisión hoy)</label>
+            <label htmlFor="validFrom" className={labelClass}>{t("admin.common.validFromOptional")}</label>
             <input id="validFrom" name="validFrom" type="date" className={inputClass} />
           </div>
-          <p className="text-xs text-neutral-dark sm:col-span-2">Elige solo el área del nivel indicado; los demás selectores se ignoran.</p>
+          <p className="text-xs text-neutral-dark sm:col-span-2">{t("admin.organization.levelHint")}</p>
           <div>
-            <label htmlFor="commandLineId" className={labelClass}>Línea de mando</label>
+            <label htmlFor="commandLineId" className={labelClass}>{t("admin.common.commandLine")}</label>
             <select id="commandLineId" name="commandLineId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {lines.map((line) => <option key={line.id} value={line.id}>{line.name}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="departmentId" className={labelClass}>Departamento</label>
+            <label htmlFor="departmentId" className={labelClass}>{t("admin.common.department")}</label>
             <select id="departmentId" name="departmentId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="subdepartmentId" className={labelClass}>Subdepartamento</label>
+            <label htmlFor="subdepartmentId" className={labelClass}>{t("admin.common.subdepartment")}</label>
             <select id="subdepartmentId" name="subdepartmentId" className={inputClass} defaultValue="">
               <option value="">—</option>
               {subdepartments.map((subdepartment) => (
@@ -185,23 +188,23 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
             </select>
           </div>
           <div>
-            <label htmlFor="reason" className={labelClass}>Motivo (opcional)</label>
+            <label htmlFor="reason" className={labelClass}>{t("admin.common.reasonOptional")}</label>
             <input id="reason" name="reason" className={inputClass} />
           </div>
         </AdminForm>
       </DisclosureCard>
 
-      <DisclosureCard title="Agregar subdepartamento" description="Crea un subdepartamento dentro de un departamento existente.">
-        <AdminForm action={create_subdepartment_action} submitLabel="Crear subdepartamento" className="grid gap-3 sm:grid-cols-2">
+      <DisclosureCard title={t("admin.organization.newSubdepartmentTitle")} description={t("admin.organization.newSubdepartmentDescription")}>
+        <AdminForm action={create_subdepartment_action} submitLabel={t("admin.organization.newSubdepartmentSubmit")} className="grid gap-3 sm:grid-cols-2">
           <div>
-            <label htmlFor="newSubdepartmentDepartment" className={labelClass}>Departamento</label>
+            <label htmlFor="newSubdepartmentDepartment" className={labelClass}>{t("admin.common.department")}</label>
             <select id="newSubdepartmentDepartment" name="departmentId" required className={inputClass} defaultValue="">
-              <option value="" disabled>Elige…</option>
+              <option value="" disabled>{t("admin.common.choose")}</option>
               {departments.map((department) => <option key={department.id} value={department.id}>{department.name}</option>)}
             </select>
           </div>
           <div>
-            <label htmlFor="name" className={labelClass}>Nombre</label>
+            <label htmlFor="name" className={labelClass}>{t("admin.organization.name")}</label>
             <input id="name" name="name" required className={inputClass} />
           </div>
         </AdminForm>
@@ -213,15 +216,15 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
           <section key={line.id} className={cardClass}>
             <h2 className="text-2xl uppercase">{line.name}</h2>
             <p className="mb-3 text-sm">
-              <span className="font-bold text-brand-navy">Gerente: </span>
-              <PostList posts={get_posts_for("commandLineId", line.id)} emptyText="Sin gerente vigente" />
+              <span className="font-bold text-brand-navy">{t("admin.organization.director")}</span>
+              <PostList posts={get_posts_for("commandLineId", line.id)} emptyText={t("admin.organization.noDirector")} />
             </p>
             <div className="overflow-x-auto">
               <table className={tableClass}>
                 <thead>
                   <tr>
-                    <th className={thClass}>Departamento / subdepartamento</th>
-                    <th className={thClass}>Encargados vigentes</th>
+                    <th className={thClass}>{t("admin.organization.areaColumn")}</th>
+                    <th className={thClass}>{t("admin.organization.managersColumn")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -229,13 +232,13 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
                     <FragmentRows
                       key={department.id}
                       name={department.name}
-                      posts={<PostList posts={get_posts_for("departmentId", department.id)} emptyText="Sin encargado vigente" />}
+                      posts={<PostList posts={get_posts_for("departmentId", department.id)} emptyText={t("admin.organization.noManager")} />}
                       sub_rows={subdepartments
                         .filter((subdepartment) => subdepartment.departmentId === department.id)
                         .map((subdepartment) => ({
                           id: subdepartment.id,
                           name: subdepartment.name,
-                          posts: <PostList posts={get_posts_for("subdepartmentId", subdepartment.id)} emptyText="Sin encargado propio" />,
+                          posts: <PostList posts={get_posts_for("subdepartmentId", subdepartment.id)} emptyText={t("admin.organization.noOwnManager")} />,
                         }))}
                     />
                   ))}
@@ -247,14 +250,16 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
       })}
 
       <p className="text-sm text-neutral-dark">
-        ¿Buscas roles de firma? Están en{" "}
-        <Link
-          href="/administracion/roles"
-          className="inline-flex min-h-11 items-center font-bold text-brand-navy underline focus-visible:outline-brand-navy sm:min-h-10"
-        >
-          Roles
-        </Link>
-        .
+        {t.rich("admin.organization.rolesFooter", {
+          link: (chunks) => (
+            <Link
+              href="/administracion/roles"
+              className="inline-flex min-h-11 items-center font-bold text-brand-navy underline focus-visible:outline-brand-navy sm:min-h-10"
+            >
+              {chunks}
+            </Link>
+          ),
+        })}
       </p>
     </>
   );

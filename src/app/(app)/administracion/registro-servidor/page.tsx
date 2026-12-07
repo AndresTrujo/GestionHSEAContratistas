@@ -15,6 +15,8 @@ import {
 import { serverLogLevels, type ServerLogLevel } from "@/domain/registro_servidor";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { appTimeZone, type Locale } from "@/config/idiomas";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import { alertWindowHours, count_recent_server_errors } from "@/lib/registro/alerta";
 
 interface ServerLogPageProps {
@@ -36,14 +38,17 @@ function read_param(params: Record<string, string | string[] | undefined>, name:
   return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
 }
 
-function format_time(iso: string): string {
-  return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "medium" }).format(
+/** Fecha y hora con segundos (horas de Ciudad de México), en el formato del idioma elegido. */
+function format_time(iso: string, locale: Locale): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { timeZone: appTimeZone, dateStyle: "short", timeStyle: "medium" }).format(
     new Date(iso),
   );
 }
 
 export default async function ServerLogPage({ searchParams }: ServerLogPageProps) {
   await require_employee_permission("auditoria:ver");
+  const t = await get_translator();
+  const locale = await get_locale();
   const params = await searchParams;
   const level = read_param(params, "nivel");
   const source = read_param(params, "origen");
@@ -65,17 +70,17 @@ export default async function ServerLogPage({ searchParams }: ServerLogPageProps
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Registro del servidor" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.sections.registro-servidor.title") },
         ]}
       />
       <PageHeader
-        title="Registro del servidor"
-        subtitle={`Errores y avisos técnicos: fallos al atender peticiones, fallos de la purga de archivos y bloqueos de inicio de sesión. Se muestran las ${maxEntries} entradas más recientes que cumplan el filtro (horas de Ciudad de México).`}
+        title={t("admin.sections.registro-servidor.title")}
+        subtitle={t("admin.serverLog.subtitle", { max: maxEntries })}
         actions={
           <Link href="/administracion" className={secondaryButtonClass}>
-            Volver a Administración
+            {t("admin.serverLog.back")}
           </Link>
         }
       />
@@ -87,51 +92,51 @@ export default async function ServerLogPage({ searchParams }: ServerLogPageProps
       <section className={cardClass}>
         <form method="get" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <label htmlFor="nivel" className={labelClass}>Nivel</label>
+            <label htmlFor="nivel" className={labelClass}>{t("admin.serverLog.level")}</label>
             <select id="nivel" name="nivel" defaultValue={level} className={inputClass}>
-              <option value="">Todos</option>
+              <option value="">{t("admin.serverLog.allLevels")}</option>
               {serverLogLevels.map((item) => (
                 <option key={item} value={item}>{item}</option>
               ))}
             </select>
           </div>
           <div>
-            <label htmlFor="origen" className={labelClass}>Origen (peticion, purga_archivos, login)</label>
+            <label htmlFor="origen" className={labelClass}>{t("admin.serverLog.source")}</label>
             <input id="origen" name="origen" defaultValue={source} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="desde" className={labelClass}>Desde</label>
+            <label htmlFor="desde" className={labelClass}>{t("admin.common.from")}</label>
             <input id="desde" name="desde" type="date" defaultValue={from} className={inputClass} />
           </div>
           <div>
-            <label htmlFor="hasta" className={labelClass}>Hasta</label>
+            <label htmlFor="hasta" className={labelClass}>{t("admin.common.to")}</label>
             <input id="hasta" name="hasta" type="date" defaultValue={to} className={inputClass} />
           </div>
           <div className="sm:col-span-2 lg:col-span-4">
-            <button type="submit" className={secondaryButtonClass}>Filtrar</button>
+            <button type="submit" className={secondaryButtonClass}>{t("admin.common.filter")}</button>
           </div>
         </form>
       </section>
 
       <section className={cardClass}>
         {entries.length === 0 ? (
-          <p className="text-sm text-neutral-dark">No hay entradas con ese filtro.</p>
+          <p className="text-sm text-neutral-dark">{t("admin.serverLog.empty")}</p>
         ) : (
           <div className="overflow-x-auto">
             <table className={`${tableClass} min-w-[40rem]`}>
               <thead>
                 <tr>
-                  <th className={thClass}>Fecha</th>
-                  <th className={thClass}>Nivel</th>
-                  <th className={thClass}>Origen</th>
-                  <th className={thClass}>Mensaje</th>
-                  <th className={thClass}>Contexto</th>
+                  <th className={thClass}>{t("admin.common.date")}</th>
+                  <th className={thClass}>{t("admin.serverLog.level")}</th>
+                  <th className={thClass}>{t("admin.serverLog.sourceColumn")}</th>
+                  <th className={thClass}>{t("admin.serverLog.messageColumn")}</th>
+                  <th className={thClass}>{t("admin.serverLog.contextColumn")}</th>
                 </tr>
               </thead>
               <tbody>
                 {entries.map((entry) => (
                   <tr key={entry.id}>
-                    <td className={tdClass}>{format_time(entry.occurredAt)}</td>
+                    <td className={tdClass}>{format_time(entry.occurredAt, locale)}</td>
                     <td className={tdClass}>
                       <StatusBadge tone={levelTone[entry.level]}>{entry.level}</StatusBadge>
                     </td>
@@ -141,7 +146,7 @@ export default async function ServerLogPage({ searchParams }: ServerLogPageProps
                       {entry.detail && (
                         <details className="mt-1">
                           <summary className="inline-flex min-h-11 cursor-pointer items-center rounded-lg text-xs font-bold text-brand-navy underline focus-visible:outline-brand-navy sm:min-h-10">
-                            Ver pila
+                            {t("admin.serverLog.viewStack")}
                           </summary>
                           <pre className="mt-1 max-w-xl overflow-x-auto whitespace-pre-wrap text-xs">{entry.detail}</pre>
                         </details>

@@ -26,6 +26,7 @@ function make_entry(kind: NotificationKind, minutes: number): NotificationLogEnt
     devicesSent: 1,
     devicesFailed: 0,
     error: null,
+    locales: ["es"],
     sentAt: minutes_after(minutes),
   };
 }

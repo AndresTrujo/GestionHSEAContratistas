@@ -12,10 +12,11 @@ import {
   tdClass,
   thClass,
 } from "@/components/administracion/estilos";
-import { permissionDescriptions } from "@/config/permisos";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { get_role_name } from "@/lib/administracion/etiquetas";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface RolesPageProps {
   searchParams: Promise<{ q?: string }>;
@@ -23,6 +24,7 @@ interface RolesPageProps {
 
 export default async function RolesPage({ searchParams }: RolesPageProps) {
   await require_employee_permission("roles:administrar");
+  const t = await get_translator();
   const { q = "" } = await searchParams;
   const repositories = get_repositories();
   const [roles, results] = await Promise.all([
@@ -34,31 +36,31 @@ export default async function RolesPage({ searchParams }: RolesPageProps) {
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Administración", href: "/administracion" },
-          { label: "Roles" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("admin.title"), href: "/administracion" },
+          { label: t("admin.roles.breadcrumb") },
         ]}
       />
       <PageHeader
-        title="Roles de firma"
+        title={t("admin.roles.title")}
         actions={
           <Link href="/administracion/roles/sugerencias" className={secondaryButtonClass}>
-            Ver y aplicar las sugerencias de roles del Excel
+            {t("admin.roles.suggestionsLink")}
           </Link>
         }
       />
 
       <section className={cardClass}>
-        <h2 className="mb-3 text-xl uppercase">Buscar empleado</h2>
+        <h2 className="mb-3 text-xl uppercase">{t("admin.roles.searchTitle")}</h2>
         <form method="get" className="flex flex-wrap items-end gap-3">
           <div className="min-w-64 flex-1">
             <label htmlFor="q" className={labelClass}>
-              Nombre, número de empleado o puesto
+              {t("admin.roles.searchLabel")}
             </label>
             <input id="q" name="q" defaultValue={q} className={inputClass} autoFocus />
           </div>
           <button type="submit" className={primaryButtonClass}>
-            Buscar
+            {t("admin.common.search")}
           </button>
         </form>
 
@@ -66,18 +68,18 @@ export default async function RolesPage({ searchParams }: RolesPageProps) {
           <div className="mt-4 overflow-x-auto">
             {results.length === 0 ? (
               <p className="rounded-lg bg-neutral-light/30 px-3 py-2 text-sm text-neutral-dark">
-                Sin resultados (solo se buscan empleados activos).
+                {t("admin.roles.noResults")}
               </p>
             ) : (
               <table className={`${tableClass} min-w-[32rem]`}>
-                <caption className="sr-only">Empleados encontrados</caption>
+                <caption className="sr-only">{t("admin.roles.resultsCaption")}</caption>
                 <thead>
                   <tr>
-                    <th className={thClass}>Número</th>
-                    <th className={thClass}>Nombre</th>
-                    <th className={thClass}>Puesto</th>
+                    <th className={thClass}>{t("admin.roles.number")}</th>
+                    <th className={thClass}>{t("admin.roles.name")}</th>
+                    <th className={thClass}>{t("admin.roles.jobTitle")}</th>
                     <th className={thClass}>
-                      <span className="sr-only">Acciones</span>
+                      <span className="sr-only">{t("admin.common.actions")}</span>
                     </th>
                   </tr>
                 </thead>
@@ -91,9 +93,9 @@ export default async function RolesPage({ searchParams }: RolesPageProps) {
                         <Link
                           href={`/administracion/roles/${employee.employeeNumber}`}
                           className={secondaryButtonClass}
-                          aria-label={`Roles de ${get_employee_full_name(employee)}`}
+                          aria-label={t("admin.roles.rolesOf", { name: get_employee_full_name(employee) })}
                         >
-                          Roles
+                          {t("admin.roles.rolesButton")}
                         </Link>
                       </td>
                     </tr>
@@ -107,30 +109,30 @@ export default async function RolesPage({ searchParams }: RolesPageProps) {
 
       {/* Referencia secundaria: abierta solo cuando no hay una búsqueda en curso. */}
       <DisclosureCard
-        title="Roles del sistema"
-        description="Permisos que otorga cada rol."
-        badge={<span className="text-sm font-bold text-brand-navy">{roles.length} roles</span>}
+        title={t("admin.roles.systemTitle")}
+        description={t("admin.roles.systemDescription")}
+        badge={<span className="text-sm font-bold text-brand-navy">{t("admin.roles.roleCount", { count: roles.length })}</span>}
         defaultOpen={!q.trim()}
       >
         <div className="overflow-x-auto">
           <table className={`${tableClass} min-w-[32rem]`}>
             <thead>
               <tr>
-                <th className={thClass}>Rol</th>
-                <th className={thClass}>Permisos</th>
+                <th className={thClass}>{t("admin.common.role")}</th>
+                <th className={thClass}>{t("admin.roles.permissions")}</th>
               </tr>
             </thead>
             <tbody>
               {roles.map((role) => (
                 <tr key={role.id}>
                   <td className={tdClass}>
-                    <span className="font-bold">{role.name}</span>
+                    <span className="font-bold">{get_role_name(role.code, role.name, t)}</span>
                     <span className="block text-xs text-neutral-dark">{role.code}</span>
                   </td>
                   <td className={tdClass}>
                     <ul className="list-inside list-disc text-xs">
                       {role.permissions.map((permission) => (
-                        <li key={permission}>{permissionDescriptions[permission]}</li>
+                        <li key={permission}>{t(`admin.permissions.${permission}`)}</li>
                       ))}
                     </ul>
                   </td>
