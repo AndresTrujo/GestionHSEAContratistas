@@ -57,20 +57,23 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
   );
   const openByEmployee = new Set(openEntries.map((entry) => entry.providerEmployeeId));
 
-  // Nombre y empresa de quienes están dentro de planta (consultas en paralelo).
-  const insideEntries = await Promise.all(
-    openEntries.map(async (entry) => {
-      const employee = await repositories.providerEmployees.get_employee(entry.providerEmployeeId);
-      return {
-        entry,
-        providerId: employee?.providerId ?? null,
-        name: employee
-          ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
-          : t("contractors.common.workerFallback", { id: entry.providerEmployeeId }),
-        company: employee ? (providerNames.get(employee.providerId) ?? "—") : "—",
-      };
-    }),
+  // Nombre y empresa de quienes están dentro de planta: una sola consulta para todos.
+  const insideEmployees = new Map(
+    (await repositories.providerEmployees.get_employees_by_ids(openEntries.map((entry) => entry.providerEmployeeId))).map(
+      (employee) => [employee.id, employee],
+    ),
   );
+  const insideEntries = openEntries.map((entry) => {
+    const employee = insideEmployees.get(entry.providerEmployeeId);
+    return {
+      entry,
+      providerId: employee?.providerId ?? null,
+      name: employee
+        ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
+        : t("contractors.common.workerFallback", { id: entry.providerEmployeeId }),
+      company: employee ? (providerNames.get(employee.providerId) ?? "—") : "—",
+    };
+  });
   insideEntries.sort((first, second) => second.entry.enteredAt.localeCompare(first.entry.enteredAt));
 
   // Filtro y orden de "Dentro de la planta ahora": solo se ofrecen los proveedores con alguien dentro.

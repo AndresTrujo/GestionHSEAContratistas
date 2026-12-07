@@ -22,41 +22,43 @@ export default async function DocumentReviewPage() {
   const repositories = get_repositories();
   const pending = await repositories.documents.list_pending_reviews(session.employeeNumber);
 
-  // Nombres del proveedor y de la persona o equipo dueño de cada documento.
-  // Las consultas son independientes: se lanzan todas a la vez en lugar de una por una.
+  // Nombres del proveedor y de la persona o equipo dueño de cada documento, con pocas consultas: los proveedores
+  // y los colaboradores en una sola cada uno, y los equipos una vez por proveedor que tenga equipos pendientes.
   const providerIds = [...new Set(pending.map((item) => item.providerId))];
   const uniqueSubjects = [...new Map(pending.map((item) => [subject_key(item.document.subject), item])).values()];
-  const [providerEntries, subjectEntries] = await Promise.all([
-    Promise.all(
-      providerIds.map(async (providerId) => {
-        const provider = await repositories.providers.get_provider(providerId);
-        return [providerId, provider?.name ?? t("contractors.common.providerFallback", { id: providerId })] as const;
-      }),
-    ),
-    Promise.all(
-      uniqueSubjects.map(async (item) => {
-        const subject = item.document.subject;
-        const key = subject_key(subject);
-        if (subject.kind === "PROVEEDOR") return [key, t("contractors.review.providerDocument")] as const;
-        if (subject.kind === "EMPLEADO_PROVEEDOR") {
-          const employee = await repositories.providerEmployees.get_employee(subject.providerEmployeeId);
-          const name = employee
-            ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
-            : key;
-          return [key, name] as const;
-        }
-        const equipment = (await repositories.equipment.list_equipment(item.providerId, { includeInactive: true })).find(
-          (candidate) => candidate.id === subject.equipmentId,
-        );
-        return [
-          key,
-          equipment ? t("contractors.review.equipmentSubject", { type: get_equipment_type_label(t, equipment.equipmentType) }) : key,
-        ] as const;
-      }),
-    ),
+  const employeeIds = uniqueSubjects.flatMap((item) =>
+    item.document.subject.kind === "EMPLEADO_PROVEEDOR" ? [item.document.subject.providerEmployeeId] : [],
+  );
+  const equipmentProviderIds = [
+    ...new Set(uniqueSubjects.filter((item) => item.document.subject.kind === "EQUIPO").map((item) => item.providerId)),
+  ];
+  const [allProviders, employees, equipmentLists] = await Promise.all([
+    providerIds.length > 0 ? repositories.providers.list_providers() : Promise.resolve([]),
+    repositories.providerEmployees.get_employees_by_ids(employeeIds),
+    Promise.all(equipmentProviderIds.map((providerId) => repositories.equipment.list_equipment(providerId, { includeInactive: true }))),
   ]);
-  const providerNames = new Map<number, string>(providerEntries);
-  const subjectNames = new Map<string, string>(subjectEntries);
+  const providerNames = new Map<number, string>(allProviders.map((provider) => [provider.id, provider.name]));
+  const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
+  const equipmentById = new Map(equipmentLists.flat().map((equipment) => [equipment.id, equipment]));
+  const subjectNames = new Map<string, string>(
+    uniqueSubjects.map((item) => {
+      const subject = item.document.subject;
+      const key = subject_key(subject);
+      if (subject.kind === "PROVEEDOR") return [key, t("contractors.review.providerDocument")] as const;
+      if (subject.kind === "EMPLEADO_PROVEEDOR") {
+        const employee = employeeById.get(subject.providerEmployeeId);
+        const name = employee
+          ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
+          : key;
+        return [key, name] as const;
+      }
+      const equipment = equipmentById.get(subject.equipmentId);
+      return [
+        key,
+        equipment ? t("contractors.review.equipmentSubject", { type: get_equipment_type_label(t, equipment.equipmentType) }) : key,
+      ] as const;
+    }),
+  );
 
   // Pendientes agrupados por proveedor (alfabético) para revisar de corrido los de una misma empresa.
   const groups = providerIds
