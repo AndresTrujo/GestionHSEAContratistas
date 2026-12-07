@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import { get_level_class, get_risk_level, jsaScale } from "@/config/jsa";
 import { HazardMultiSelect } from "./HazardMultiSelect";
@@ -12,11 +13,14 @@ const selectBaseClass =
 function ScaleSelect({
   name,
   label,
+  srLabel,
   value,
   on_change,
 }: {
   name: string;
   label: string;
+  /** Complemento para lectores de pantalla (p. ej. " (probabilidad)"). */
+  srLabel: string;
   value: number | null;
   on_change: (value: number | null) => void;
 }) {
@@ -24,7 +28,7 @@ function ScaleSelect({
     <label className="block text-xs">
       <span className="mb-1 block font-bold text-brand-navy">
         {label}
-        <span className="sr-only">{label === "P" ? " (probabilidad)" : " (severidad)"}</span>
+        <span className="sr-only">{srLabel}</span>
       </span>
       <select
         name={name}
@@ -61,6 +65,7 @@ function JsaStepFieldsBase({
   on_description_change: (row: number, filled: boolean) => void;
   initialStep?: { description: string; controls: string; probability: number | null; severity: number | null };
 }) {
+  const t = useTranslations("jsa");
   const [probability, set_probability] = useState<number | null>(initialStep?.probability ?? null);
   const [severity, set_severity] = useState<number | null>(initialStep?.severity ?? null);
 
@@ -73,11 +78,11 @@ function JsaStepFieldsBase({
         level ? `border-transparent ${level.className}` : "border-neutral-light bg-white"
       }`}
     >
-      <legend className="rounded-full bg-brand-navy px-3 py-0.5 text-sm font-bold text-white">Paso {row}</legend>
+      <legend className="rounded-full bg-brand-navy px-3 py-0.5 text-sm font-bold text-white">{t("analysis.step", { number: row })}</legend>
       <div className="grid gap-3 lg:grid-cols-[2fr_1fr_2fr_11rem]">
         <div>
           <label htmlFor={`step${row}Description`} className={labelClass}>
-            Paso del trabajo
+            {t("analysis.stepDescription")}
           </label>
           <textarea
             id={`step${row}Description`}
@@ -95,7 +100,7 @@ function JsaStepFieldsBase({
         />
         <div>
           <label htmlFor={`step${row}Controls`} className={labelClass}>
-            Medidas de control
+            {t("analysis.controls")}
           </label>
           <textarea id={`step${row}Controls`} name={`step${row}Controls`} rows={2} defaultValue={initialStep?.controls ?? ""} className={inputClass} />
         </div>
@@ -104,18 +109,20 @@ function JsaStepFieldsBase({
             aria-live="polite"
             className="mb-2 rounded bg-white/90 px-2 py-1 text-center text-xs font-bold text-brand-navy"
           >
-            {risk && level ? `Riesgo: ${risk} · ${level.label}` : "Riesgo: —"}
+            {risk && level ? t("analysis.riskValue", { risk, level: t(`riskLevels.${level.key}.label`) }) : t("analysis.riskEmpty")}
           </p>
           <div className="grid grid-cols-2 gap-2">
             <ScaleSelect
               name={`step${row}P`}
               label="P"
+              srLabel={t("analysis.probabilitySr")}
               value={probability}
               on_change={set_probability}
             />
             <ScaleSelect
               name={`step${row}S`}
               label="S"
+              srLabel={t("analysis.severitySr")}
               value={severity}
               on_change={set_severity}
             />

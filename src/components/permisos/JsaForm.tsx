@@ -10,6 +10,7 @@ import {
   type FormEvent,
   type ReactNode,
 } from "react";
+import { useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
 import type { CertificationIssue } from "@/lib/permisos/certificaciones_jsa";
 
@@ -49,6 +50,7 @@ export function JsaSubmitButton({ pendingLabel, children, disabled, ...props }: 
  * envío crearía un JSA duplicado.
  */
 export function JsaForm({ create_action, check_action, className, children }: JsaFormProps) {
+  const t = useTranslations("jsa.certModal");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [issues, set_issues] = useState<CertificationIssue[]>([]);
   const [checking, set_checking] = useState(false);
@@ -102,10 +104,9 @@ export function JsaForm({ create_action, check_action, className, children }: Js
         className="m-auto w-[min(32rem,92vw)] rounded-xl border border-neutral-light p-0 shadow-xl backdrop:bg-brand-navy/60"
       >
         <div className="p-6">
-          <h2 id="jsa-cert-title" className="mb-2 text-2xl uppercase text-red-800">Certificaciones faltantes</h2>
+          <h2 id="jsa-cert-title" className="mb-2 text-2xl uppercase text-red-800">{t("title")}</h2>
           <p className="mb-3 text-sm">
-            El trabajo requiere permiso y los siguientes colaboradores de contratista no tienen las certificaciones necesarias.
-            Cambia al participante o pide al contratista que cargue y valide su documentación. No se perdió nada de lo capturado.
+            {t("body")}
           </p>
           <ul className="mb-4 space-y-3 text-sm">
             {issues.map((issue) => (
@@ -124,7 +125,7 @@ export function JsaForm({ create_action, check_action, className, children }: Js
             onClick={() => dialogRef.current?.close()}
             className={`${primaryButtonClass} bg-brand-navy! px-6`}
           >
-            Entendido
+            {t("understood")}
           </button>
         </div>
       </dialog>

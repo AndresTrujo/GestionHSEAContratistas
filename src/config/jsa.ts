@@ -41,22 +41,27 @@ export const jsaProbabilityLevels = [
   { value: 2, label: "Control considerable", description: "El peligro es controlado mediante controles de ingeniería/humano-dependientes que impiden la interacción con el personal." },
   { value: 3, label: "Control mejorable", description: "El peligro es controlado mediante controles administrativos que instruyen al personal la forma segura." },
   { value: 4, label: "Control deficiente", description: "El peligro es controlado únicamente con el uso e implementación del EPP." },
-];
+] as const;
 
 export const jsaSeverityLevels = [
   { value: 1, label: "Ligeramente dañino", description: "Lesiones que solo requieren atención de primeros auxilios." },
   { value: 2, label: "Dañino", description: "Lesiones que requieren tratamiento médico." },
   { value: 3, label: "Altamente dañino", description: "Lesiones que generan actividades reducidas o restringidas o una incapacidad." },
   { value: 4, label: "Extremadamente dañino", description: "Lesiones que generan incapacidad permanente total o parcial." },
-];
+] as const;
+
+/** Nivel de riesgo; `key` identifica el nivel para traducir su nombre y descripción (`jsa.riskLevels`). */
+export type RiskLevelKey = "acceptable" | "notable" | "important" | "unacceptable";
 
 export function get_risk_level(risk: number): {
+  key: RiskLevelKey;
   label: string;
   description: string;
   className: string;
 } {
   if (risk <= 4) {
     return {
+      key: "acceptable",
       label: "Riesgo aceptable",
       description: "El trabajador puede continuar sus actividades.",
       className: "bg-lime-400 text-brand-navy",
@@ -64,6 +69,7 @@ export function get_risk_level(risk: number): {
   }
   if (risk <= 8) {
     return {
+      key: "notable",
       label: "Riesgo notable",
       description: "Se pueden implementar mejoras en los controles.",
       className: "bg-yellow-300 text-brand-navy",
@@ -71,12 +77,14 @@ export function get_risk_level(risk: number): {
   }
   if (risk <= 12) {
     return {
+      key: "important",
       label: "Riesgo importante",
       description: "El trabajador puede continuar sus actividades; se deben implementar mejoras en los controles.",
       className: "bg-orange-400 text-brand-navy",
     };
   }
   return {
+    key: "unacceptable",
     label: "Riesgo inaceptable",
     description:
       "El trabajador no puede continuar sus actividades; se debe implementar un control inmediato y/o temporal y programar un control definitivo de prevención.",
@@ -309,26 +317,35 @@ export function get_jsa_participants(permit: WorkPermit, options?: { includeRemo
 }
 
 /** Etiquetas de la etapa de firma del JSA, en el orden en que se recaban. */
-const jsaSignatureStageLabels: Record<string, string> = {
+const jsaSignatureStageLabels: Record<JsaApprovalKey, string> = {
   executor: "Responsable de tarea",
   operational_manager: "Responsable del área",
   hsea: "HSE",
 };
+
+export type JsaApprovalKey = (typeof jsaApprovalSignatures)[number]["key"];
+
+/** Etapa de firma del JSA; `key` sirve para traducirla (`jsa.stages`). */
+export interface JsaSignatureStage {
+  key: "participants" | JsaApprovalKey;
+  label: string;
+  detail?: string;
+}
 
 /**
  * Etapa de firma pendiente del JSA: primero todos los participantes vigentes, luego
  * responsable de tarea, responsable del área y HSE (solo responsable de tarea si lo autoriza
  * Field Service). `null` cuando ya no falta ninguna firma.
  */
-export function get_jsa_signature_stage(permit: WorkPermit): { label: string; detail?: string } | null {
+export function get_jsa_signature_stage(permit: WorkPermit): JsaSignatureStage | null {
   const has_signed = (key: string) => permit.signatures.some((signature) => signature.key === key);
   const participants = get_jsa_participants(permit);
   const signedParticipants = participants.filter((participant) => has_signed(get_participant_key(participant.position))).length;
   if (signedParticipants < participants.length) {
-    return { label: "Participantes", detail: `${signedParticipants}/${participants.length}` };
+    return { key: "participants", label: "Participantes", detail: `${signedParticipants}/${participants.length}` };
   }
   const pending = get_jsa_required_approvals(permit).find((item) => !has_signed(item.key));
-  return pending ? { label: jsaSignatureStageLabels[pending.key] ?? pending.label } : null;
+  return pending ? { key: pending.key, label: jsaSignatureStageLabels[pending.key] } : null;
 }
 
 export function get_jsa_steps(permit: WorkPermit) {

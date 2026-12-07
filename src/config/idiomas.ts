@@ -19,6 +19,11 @@ export const localeNames: Record<Locale, string> = {
 /** Zona horaria de la planta: fechas y horas se muestran siempre en hora de CDMX, en cualquier idioma. */
 export const appTimeZone = "America/Mexico_City";
 
+/** Texto de una tabla de mensajes por código (p. ej. el `?error=` de la URL); undefined si el código no existe. */
+export function pick_message(table: Record<string, string>, code: string | undefined): string | undefined {
+  return code !== undefined && Object.hasOwn(table, code) ? table[code] : undefined;
+}
+
 export function is_locale(value: unknown): value is Locale {
   return typeof value === "string" && (supportedLocales as readonly string[]).includes(value);
 }
