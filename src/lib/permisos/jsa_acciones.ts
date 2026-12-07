@@ -5,8 +5,9 @@ import { redirect } from "next/navigation";
 import {
   get_jsa_participants,
   get_participant_removed_key,
+  get_jsa_required_approvals,
   get_participant_key,
-  jsaApprovalSignatures,
+  is_jsa_self_approved,
   jsaChecklists,
   jsaEnvironmental,
   jsaMaxParticipants,
@@ -16,6 +17,7 @@ import {
   jsaScale,
   jsaSlug,
 } from "@/config/jsa";
+import { fieldServiceRoleCode } from "@/config/permisos";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_year_mx } from "@/lib/data/identidad";
@@ -138,6 +140,10 @@ export async function create_jsa(formData: FormData): Promise<void> {
   const year = get_year_mx();
   fields.folio = `JSA-${year}-${String(existing.length + 1).padStart(4, "0")}`;
 
+  // Field Service autoriza su propio JSA. Se fija ahora (trazabilidad): cambiar el rol después no altera el flujo.
+  const selfApproval = actor.actorType === "EMPLEADO" && (actor.roleCodes ?? []).includes(fieldServiceRoleCode);
+  if (selfApproval) fields.selfApprovalFise = true;
+
   const now = new Date().toISOString();
   const permit = await repositories.permits.save({
     id: crypto.randomUUID(),
@@ -163,7 +169,7 @@ export async function create_jsa(formData: FormData): Promise<void> {
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: { folio: String(fields.folio), steps: stepCount },
+    details: { folio: String(fields.folio), steps: stepCount, selfApprovalFise: selfApproval },
   });
   notify_permit_created(permit, employeeNumber);
   redirect(`${basePath}/${permit.id}`);
@@ -339,7 +345,9 @@ export async function sign_jsa(formData: FormData): Promise<void> {
   const detailPath = `${basePath}/${permit.id}`;
   const key = read_text(formData, "key");
   if (!can_sign_key(actor, key)) redirect(`${detailPath}?error=role`);
-  const isApprovalKey = jsaApprovalSignatures.some((item) => item.key === key);
+  // En un JSA de Field Service, las firmas del responsable del área y de HSE no se piden ni se aceptan.
+  const requiredApprovals = get_jsa_required_approvals(permit);
+  const isApprovalKey = requiredApprovals.some((item) => item.key === key);
   const isParticipantKey = get_jsa_participants(permit).some(
     (participant) => get_participant_key(participant.position) === key,
   );
@@ -347,6 +355,12 @@ export async function sign_jsa(formData: FormData): Promise<void> {
   // Cada apartado del JSA admite una sola firma, tanto participantes como aprobaciones.
   if (permit.signatures.some((item) => item.key === key)) redirect(detailPath);
   if (isApprovalKey && permit.status !== "submitted") redirect(detailPath);
+
+  // Autorización de Field Service: el responsable del trabajo es quien elaboró el JSA, y nadie más.
+  const isSelfApproval = is_jsa_self_approved(permit) && key === "executor";
+  if (isSelfApproval && (actor.actorType !== "EMPLEADO" || actor.actorId !== permit.requestedByEmployeeNumber)) {
+    redirect(`${detailPath}?error=self_approval_owner`);
+  }
 
   // Un participante ligado a una persona solo lo firma ella (o un usuario de su proveedor, si es colaborador de un contratista).
   if (isParticipantKey && !(await can_sign_participant(actor, permit.id, Number(key.replace("participant_", ""))))) {
@@ -368,7 +382,7 @@ export async function sign_jsa(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = jsaApprovalSignatures.every((item) =>
+  const allApproved = requiredApprovals.every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = permit.status === "submitted" && allApproved ? "approved" : permit.status;
@@ -387,7 +401,7 @@ export async function sign_jsa(formData: FormData): Promise<void> {
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: { event: "sign", key, status },
+    details: isSelfApproval ? { event: "sign", key, status, selfApprovalFise: true } : { event: "sign", key, status },
   });
 
   notify_permit_signed(permit, updated, key, employeeNumber);

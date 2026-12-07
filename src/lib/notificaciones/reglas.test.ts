@@ -136,5 +136,15 @@ describe("get_next_signatures", () => {
     const permit = make_permit("analisis-seguridad-jsa", "submitted", ["executor"], { participant1Name: "Ana" });
     expect(get_next_signatures(permit).map((item) => item.key)).toEqual(["participant_1"]);
   });
+
+  it("en un JSA de Field Service solo espera a los participantes y luego al responsable del trabajo", () => {
+    const fields = { selfApprovalFise: true, participant1Name: "Ana" };
+    const pending = make_permit("analisis-seguridad-jsa", "submitted", [], fields);
+    expect(get_pending_signatures(pending).map((item) => item.key)).toEqual(["executor", "participant_1"]);
+    expect(get_next_signatures(pending).map((item) => item.key)).toEqual(["participant_1"]);
+
+    const ready = make_permit("analisis-seguridad-jsa", "submitted", ["participant_1"], fields);
+    expect(get_next_signatures(ready).map((item) => item.key)).toEqual(["executor"]);
+  });
 });
 

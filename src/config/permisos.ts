@@ -90,6 +90,7 @@ export const systemRoleCodes = [
   "SERVICIO_MEDICO",
   "GERENTE_AREA",
   "CONSULTA",
+  "FISE",
 ] as const;
 
 export type SystemRoleCode = (typeof systemRoleCodes)[number];
@@ -102,6 +103,7 @@ export const systemRoleNames: Record<SystemRoleCode, string> = {
   SERVICIO_MEDICO: "Servicio médico",
   GERENTE_AREA: "Gerente de área",
   CONSULTA: "Consulta",
+  FISE: "Field Service",
 };
 
 /** Permisos iniciales de cada rol de sistema (espejo del seed de esquema.sql). */
@@ -141,7 +143,14 @@ export const defaultRolePermissions: Record<SystemRoleCode, PermissionCode[]> = 
   ],
   GERENTE_AREA: ["permisos:ver_area", "organizacion:ver"],
   CONSULTA: ["permisos:ver_area", "organizacion:ver"],
+  FISE: ["firmar:responsable_tarea", "permisos:crear", "permisos:ver_area"],
 };
+
+/**
+ * Rol de Field Service: quien lo tiene al elaborar un JSA puede autorizarlo con su propia firma como
+ * responsable del trabajo, sin las firmas del responsable del área ni de HSE.
+ */
+export const fieldServiceRoleCode: SystemRoleCode = "FISE";
 
 /** Primer administrador, asignado al cargar el seed (la guía lo sugiere: Gerente HSE). */
 export const firstAdminEmployeeNumber = "204692";

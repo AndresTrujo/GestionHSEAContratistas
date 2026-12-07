@@ -6,6 +6,7 @@ import {
   get_jsa_selected_risk_ids,
   get_jsa_steps,
   get_participant_key,
+  is_jsa_self_approved,
   jsaApprovalSignatures,
   jsaChecklists,
   jsaEnvironmental,
@@ -13,6 +14,7 @@ import {
   jsaInitialSteps,
   jsaPermitQuestions,
   jsaRiskIds,
+  jsaSelfApprovalSkippedLabel,
 } from "@/config/jsa";
 import type { WorkPermit } from "@/domain/permisos";
 import {
@@ -339,14 +341,19 @@ export async function build_jsa_pdf(permit: WorkPermit, context: JsaPdfContext):
     if (image) draw_signature_image(first, image, cell(participantColumns.signature));
   }
 
-  // Aprobaciones.
+  // Aprobaciones. Si lo autoriza Field Service, las que no se requieren lo dicen en lugar de quedar vacías.
+  const isSelfApproved = is_jsa_self_approved(permit);
   for (const approval of jsaApprovalSignatures) {
-    const signature = permit.signatures.find((item) => item.key === approval.key);
-    if (!signature) continue;
     const rows = approvalRows[approval.key];
     if (!rows) continue;
     const [y0, y1] = rows;
     const cell = (range: readonly [number, number]): Cell => ({ x0: range[0], y0, x1: range[1], y1 });
+    if (isSelfApproved && approval.key !== "executor") {
+      draw_fitted(first, font, sanitize, jsaSelfApprovalSkippedLabel, cell(approvalColumns.name), { maxSize: 7.5 });
+      continue;
+    }
+    const signature = permit.signatures.find((item) => item.key === approval.key);
+    if (!signature) continue;
     draw_fitted(first, font, sanitize, await context.resolve_signer_name(signature.employeeNumber), cell(approvalColumns.name), { maxSize: 7.5 });
     draw_fitted(first, font, sanitize, format_signed_at(signature.signedAt), cell(approvalColumns.date), { maxSize: 7.5, align: "center" });
     const image = await embed_signature(pdf, signature.image);

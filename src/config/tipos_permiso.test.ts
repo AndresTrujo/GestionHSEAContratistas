@@ -103,3 +103,39 @@ describe("secuencia de firmas de autorización", () => {
     expect(is_next_approval_signature(permit, "executor_participant_1")).toBe(true);
   });
 });
+
+describe("JSA autorizado por Field Service", () => {
+  function make_self_approved_jsa(): WorkPermit {
+    const permit = make_permit("analisis-seguridad-jsa");
+    permit.fields = { selfApprovalFise: true, participantCount: 2, participant1Name: "Ana", participant2Name: "Luis" };
+    return permit;
+  }
+
+  it("el responsable del trabajo espera a que firmen todos los participantes", () => {
+    const permit = make_self_approved_jsa();
+    expect(is_next_approval_signature(permit, "executor")).toBe(false);
+    add_signature(permit, "participant_1");
+    expect(is_next_approval_signature(permit, "executor")).toBe(false);
+    add_signature(permit, "participant_2");
+    expect(is_next_approval_signature(permit, "executor")).toBe(true);
+  });
+
+  it("nunca pide las firmas del responsable del área ni de HSE", () => {
+    const permit = make_self_approved_jsa();
+    add_signature(permit, "participant_1");
+    add_signature(permit, "participant_2");
+    add_signature(permit, "executor");
+    expect(is_next_approval_signature(permit, "operational_manager")).toBe(false);
+    expect(is_next_approval_signature(permit, "hsea")).toBe(false);
+  });
+
+  it("sin la marca de Field Service conserva el flujo completo", () => {
+    const permit = make_self_approved_jsa();
+    permit.fields.selfApprovalFise = false;
+    expect(is_next_approval_signature(permit, "executor")).toBe(true);
+    add_signature(permit, "executor");
+    add_signature(permit, "participant_1");
+    add_signature(permit, "participant_2");
+    expect(is_next_approval_signature(permit, "operational_manager")).toBe(true);
+  });
+});

@@ -1,3 +1,4 @@
+import { is_jsa_self_approved } from "@/config/jsa";
 import { get_required_permission, providerSignerRoles, signerRolePermission } from "@/config/permisos";
 import { stopSlug } from "@/config/observacion_stop";
 import type { ExpectedSignature } from "@/config/notificaciones";
@@ -50,6 +51,11 @@ async function keep_most_specific_scope(employeeNumbers: string[], role: SignerR
   return levels.filter((item) => item.level === bestLevel).map((item) => item.employeeNumber);
 }
 
+/** Firma del responsable del trabajo en un JSA que autoriza Field Service: le toca solo a quien lo elaboró. */
+function is_self_approval_signature(permit: WorkPermit, key: string): boolean {
+  return key === "executor" && is_jsa_self_approved(permit) && Boolean(permit.requestedByEmployeeNumber);
+}
+
 /** Usuario de proveedor que solicitó el permiso, si lo hay. */
 export function get_provider_requester(permit: WorkPermit): NotificationRecipient | null {
   const userId = permit.requestedByProviderUserId;
@@ -66,6 +72,7 @@ export function get_provider_requester(permit: WorkPermit): NotificationRecipien
  *  - Participantes del JSA: la persona ligada, si es empleado TFS.
  *  - STOP: el supervisor y el observado nombrados en el formato.
  *  - Solicitante: quien lo solicitó (empleado o usuario de proveedor).
+ *  - JSA que autoriza Field Service: el responsable del trabajo es quien lo elaboró.
  * Los roles sin permiso ni persona nombrada (vigía, etc.) no tienen a quién avisar.
  */
 async function resolve_recipients(permit: WorkPermit, key: string, narrowScope: boolean): Promise<NotificationRecipient[]> {
@@ -76,6 +83,7 @@ async function resolve_recipients(permit: WorkPermit, key: string, narrowScope: 
     );
     return linked?.participant.kind === "EMPLEADO" ? [employee(linked.participant.employeeNumber)] : [];
   }
+  if (is_self_approval_signature(permit, key)) return [employee(permit.requestedByEmployeeNumber)];
   if (permit.permitTypeSlug === stopSlug) {
     const field = key === "observed" ? "observedEmployee" : key === "supervisor" ? "supervisorEmployee" : "";
     const employeeNumber = field ? text_field(permit, field) : "";
@@ -109,7 +117,10 @@ export async function resolve_signature_recipients(
   excludeIds: string[] = [],
   narrowScope = true,
 ): Promise<NotificationRecipient[]> {
-  const alreadySigned = new Set(permit.signatures.map((item) => item.employeeNumber));
+  // Quien elaboró un JSA de Field Service suele haber firmado ya como participante y aun así le toca autorizarlo.
+  const alreadySigned = new Set(
+    is_self_approval_signature(permit, signature.key) ? [] : permit.signatures.map((item) => item.employeeNumber),
+  );
   const unique = new Map((await resolve_recipients(permit, signature.key, narrowScope)).map((item) => [item.id, item]));
   return [...unique.values()].filter((item) => !alreadySigned.has(item.id) && !excludeIds.includes(item.id));
 }
