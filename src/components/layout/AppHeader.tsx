@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { logout_action } from "@/lib/auth/acciones";
 import { get_translator } from "@/lib/idioma/idioma";
-import { IdentityBadge, type Identity } from "./IdentityBadge";
+import type { Identity } from "./IdentityBadge";
 import { LanguageToggle } from "./LanguageToggle";
 import { MainNav, type NavItem } from "./MainNav";
 import { PushNotificationsButton } from "./PushNotificationsButton";
@@ -22,7 +22,7 @@ export async function AppHeader({ identity, navItems, vapidPublicKey, isProvider
   const t = await get_translator();
   return (
     <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
-      <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
+      <div className="relative mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
         <Link href="/inicio" className="mr-2 flex min-w-0 items-center gap-3 font-display text-lg uppercase leading-tight focus-visible:outline-white sm:text-xl">
           {/* El logotipo es azul marino: va sobre una placa blanca para contrastar con el encabezado. */}
           <span className="flex shrink-0 items-center rounded-md bg-white px-2 py-1">
@@ -38,7 +38,7 @@ export async function AppHeader({ identity, navItems, vapidPublicKey, isProvider
         <MainNav
           items={navItems}
           identity={identity}
-          mobileTools={
+          tools={
             <>
               <LanguageToggle />
               {vapidPublicKey && <PushNotificationsButton vapidPublicKey={vapidPublicKey} />}
@@ -46,28 +46,15 @@ export async function AppHeader({ identity, navItems, vapidPublicKey, isProvider
           }
         />
 
-        <div className="ml-auto flex shrink-0 items-center gap-3">
-          {/* En celulares el idioma y las notificaciones van dentro del menú (MainNav). */}
-          <div className="hidden items-center gap-3 md:flex">
-            <LanguageToggle />
-            {vapidPublicKey && <PushNotificationsButton vapidPublicKey={vapidPublicKey} />}
-          </div>
-          <form action={logout_action} className="flex items-center gap-3 text-sm">
-            {/* Nombre y detalle desde lg; avatar en tabletas. En celulares la identidad se ve dentro del menú. */}
-            <div className="hidden lg:block">
-              <IdentityBadge identity={identity} />
-            </div>
-            <div className="hidden md:block lg:hidden">
-              <IdentityBadge identity={identity} compact />
-            </div>
-            <button
-              type="submit"
-              className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 font-bold hover:bg-white/10 focus-visible:outline-white md:min-h-10"
-            >
-              {t("common.signOut")}
-            </button>
-          </form>
-        </div>
+        {/* Secciones, identidad, idioma y notificaciones van dentro del menú (MainNav); aquí solo queda "Salir". */}
+        <form action={logout_action} className="shrink-0 text-sm">
+          <button
+            type="submit"
+            className="inline-flex min-h-11 items-center rounded-lg border border-white/40 px-3 font-bold hover:bg-white/10 focus-visible:outline-white md:min-h-10"
+          >
+            {t("common.signOut")}
+          </button>
+        </form>
       </div>
     </header>
   );
