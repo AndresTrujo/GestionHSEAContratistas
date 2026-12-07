@@ -51,7 +51,12 @@ export default async function AuthenticatedLayout({
       >
         {t("common.skipToContent")}
       </a>
-      <AppHeader identity={identity} navItems={navItems} vapidPublicKey={get_vapid_config()?.publicKey ?? null} />
+      <AppHeader
+        identity={identity}
+        navItems={navItems}
+        vapidPublicKey={get_vapid_config()?.publicKey ?? null}
+        isProviderAdministrator={session.kind === "USUARIO_PROVEEDOR" && session.isAdministrator}
+      />
       <main id="contenido" className="mx-auto max-w-6xl px-4 py-8">
         {children}
       </main>

@@ -6,8 +6,8 @@ import type { MetadataRoute } from "next";
  */
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Plataforma de gestión digital HSEA",
-    short_name: "Gestión HSEA",
+    name: "Plataforma para Permisos de Trabajo",
+    short_name: "Permisos de Trabajo",
     description: "Permisos de trabajo y control de contratistas",
     start_url: "/inicio",
     scope: "/",

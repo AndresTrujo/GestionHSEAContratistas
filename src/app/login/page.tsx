@@ -55,7 +55,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
         <p className="mb-1 text-xs font-bold uppercase tracking-widest text-neutral-dark">{t("login.platform")}</p>
         <h1 className="mb-6 text-3xl uppercase leading-tight text-brand-navy">
-          {t("common.appName")} <span className="text-brand-green">{t("common.appNameAccent")}</span>
+          {t.rich("common.brand", { accent: (chunks) => <span className="text-brand-green">{chunks}</span> })}
         </h1>
 
         <nav aria-label={t("login.accessType")} className="mb-6 flex gap-1 rounded-lg bg-neutral-light/40 p-1">

@@ -13,15 +13,19 @@ interface AppHeaderProps {
   navItems: NavItem[];
   /** Llave pública VAPID; sin ella no se muestra la campana de notificaciones. */
   vapidPublicKey: string | null;
+  /** Administrador de un proveedor: ve el nombre "Gestión HSEA Contratistas"; los demás, el de la plataforma. */
+  isProviderAdministrator: boolean;
 }
 
-export async function AppHeader({ identity, navItems, vapidPublicKey }: AppHeaderProps) {
+export async function AppHeader({ identity, navItems, vapidPublicKey, isProviderAdministrator }: AppHeaderProps) {
   const t = await get_translator();
   return (
     <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
         <Link href="/inicio" className="mr-2 font-display text-lg uppercase leading-tight focus-visible:outline-white sm:text-xl">
-          {t("common.appName")} <span className="text-brand-cyan">{t("common.appNameAccent")}</span>
+          {t.rich(isProviderAdministrator ? "common.brandContractors" : "common.brand", {
+            accent: (chunks) => <span className="text-brand-cyan">{chunks}</span>,
+          })}
         </Link>
 
         <MainNav items={navItems} identity={identity} />

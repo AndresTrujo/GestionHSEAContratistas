@@ -11,9 +11,10 @@ export const en: Messages = {
     switchTo: "Change the language to {language}",
   },
   common: {
-    appName: "HSEA Management",
-    appNameAccent: "Contractors",
-    appTitle: "HSEA digital management platform",
+    appName: "Work Permits",
+    brand: "<accent>Work Permit</accent> Platform",
+    brandContractors: "HSEA Management <accent>Contractors</accent>",
+    appTitle: "Work Permit Platform",
     appDescription: "Work permits and contractor control",
     loading: "Loading…",
     skipToContent: "Skip to content",

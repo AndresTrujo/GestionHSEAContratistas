@@ -387,6 +387,6 @@ export async function build_jsa_pdf(permit: WorkPermit, context: JsaPdfContext):
   if (extraSteps.length > 0) draw_continuation_page(pdf, font, bold, sanitize, folio, extraSteps);
 
   pdf.setTitle(`FO-0066 Análisis de seguridad en el trabajo (JSA) ${folio}`);
-  pdf.setCreator("Plataforma de gestión digital HSEA");
+  pdf.setCreator("Plataforma para Permisos de Trabajo");
   return pdf.save();
 }
