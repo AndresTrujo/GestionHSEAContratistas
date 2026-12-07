@@ -566,6 +566,12 @@ export function create_contractor_repositories(
         const ids = new Set(linked.map((u) => u.providerEmployeeId as number));
         return [...ids].filter((id) => linked.filter((u) => u.providerEmployeeId === id).every((u) => !u.active));
       },
+      async list_employee_ids_with_inactive_account_by_providers(providerIds) {
+        const wanted = new Set(providerIds);
+        const linked = store.users.filter((u) => wanted.has(u.providerId) && u.providerEmployeeId !== null);
+        const ids = new Set(linked.map((u) => u.providerEmployeeId as number));
+        return [...ids].filter((id) => linked.filter((u) => u.providerEmployeeId === id).every((u) => !u.active));
+      },
       async login(username, password) {
         const user = store.users.find((u) => u.username === username.trim().toLowerCase());
         if (!user) return { ok: false, reason: "CREDENCIALES_INVALIDAS" };
@@ -679,6 +685,10 @@ export function create_contractor_repositories(
           (e) => e.providerId === providerId && (options?.includeInactive || e.active),
         );
       },
+      async list_employees_by_providers(providerIds) {
+        const wanted = new Set(providerIds);
+        return store.employees.filter((e) => wanted.has(e.providerId) && e.active);
+      },
       async get_employee(employeeId) {
         return store.employees.find((e) => e.id === employeeId) ?? null;
       },
@@ -764,6 +774,19 @@ export function create_contractor_repositories(
             });
             return result ? [result] : [];
           });
+      },
+      async list_semaphores_by_providers(providerIds) {
+        const result = new Map<number, SubjectSemaphore[]>();
+        for (const providerId of new Set(providerIds)) {
+          const semaphores = store.employees
+            .filter((e) => e.providerId === providerId && e.active)
+            .flatMap((e) => {
+              const semaphore = compute_subject_semaphore(store, { kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: e.id });
+              return semaphore ? [semaphore] : [];
+            });
+          result.set(providerId, semaphores);
+        }
+        return result;
       },
       async add_photo(employeeId, input, actor) {
         const employee = get_employee_or_throw(employeeId);

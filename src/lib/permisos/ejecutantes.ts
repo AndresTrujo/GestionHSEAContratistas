@@ -115,36 +115,39 @@ export async function resolve_provider_staff(
 
 /** Proveedores y colaboradores entre los que se puede elegir: un usuario de proveedor ve solo su empresa. */
 export async function load_executor_options(actor: PermitActor): Promise<ExecutorFormOptions> {
-  const { providers, providerEmployees } = get_repositories();
+  const { providers, providerEmployees, providerUsers } = get_repositories();
   const fixedProviderId = actor.providerId === null ? null : Number(actor.providerId);
   const candidates =
     fixedProviderId === null
       ? await providers.list_providers({ status: "ACTIVO" })
       : [await providers.get_provider(fixedProviderId)].filter((provider) => provider !== null);
 
-  const result = await Promise.all(
-    candidates.map(async (provider) => {
-      const [staff, semaphores] = await Promise.all([
-        list_selectable_staff(provider.id),
-        providerEmployees.list_semaphores(provider.id),
-      ]);
-      const semaphoreById = new Map(
-        semaphores.flatMap((item) =>
-          item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item.semaphore] as const] : [],
-        ),
-      );
-      return {
-        id: provider.id,
-        name: provider.name,
-        staff: staff.map((member) => ({
-          id: member.id,
-          name: get_full_name([member.firstName, member.middleName, member.paternalSurname, member.maternalSurname]),
-          semaphore: semaphoreById.get(member.id) ?? null,
-          workTypes: member.workTypes,
-        })),
-      };
-    }),
+  // Un número fijo de consultas para todos los proveedores, en lugar de varias por proveedor.
+  const providerIds = candidates.map((provider) => provider.id);
+  const [allStaff, hiddenEmployeeIds, semaphoresByProvider] = await Promise.all([
+    providerEmployees.list_employees_by_providers(providerIds),
+    providerUsers.list_employee_ids_with_inactive_account_by_providers(providerIds),
+    providerEmployees.list_semaphores_by_providers(providerIds),
+  ]);
+  // Quien tiene su cuenta eliminada (inactiva) no se puede elegir, igual que en `list_selectable_staff`.
+  const hiddenIds = new Set(hiddenEmployeeIds);
+  const semaphoreById = new Map(
+    [...semaphoresByProvider.values()].flat().flatMap((item) =>
+      item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item.semaphore] as const] : [],
+    ),
   );
+  const result = candidates.map((provider) => ({
+    id: provider.id,
+    name: provider.name,
+    staff: allStaff
+      .filter((member) => member.providerId === provider.id && !hiddenIds.has(member.id))
+      .map((member) => ({
+        id: member.id,
+        name: get_full_name([member.firstName, member.middleName, member.paternalSurname, member.maternalSurname]),
+        semaphore: semaphoreById.get(member.id) ?? null,
+        workTypes: member.workTypes,
+      })),
+  }));
   return { providers: result, fixedProviderId };
 }
 

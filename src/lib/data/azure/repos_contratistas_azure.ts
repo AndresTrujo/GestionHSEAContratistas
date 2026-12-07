@@ -617,6 +617,59 @@ async function get_subject_semaphore_db(
   return { subject, semaphore: row.semaforo, requirements: await list_requirements_db(db, subject) };
 }
 
+/**
+ * Semáforos del personal de varios proveedores con dos consultas (semáforos y requisitos) en lugar de dos por
+ * colaborador. Los requisitos se calculan igual que en `list_requirements_db`.
+ */
+async function list_semaphores_by_providers_db(
+  db: Queryable,
+  providerIds: number[],
+): Promise<Map<number, SubjectSemaphore[]>> {
+  const result = new Map<number, SubjectSemaphore[]>(providerIds.map((id) => [id, []]));
+  if (providerIds.length === 0) return result;
+  const ids = to_json_ids(providerIds);
+  const [semaphores, requirements] = await Promise.all([
+    db.query<{ empleado_proveedor_id: number; proveedor_id: number; semaforo: Semaphore }>(
+      `SELECT empleado_proveedor_id, proveedor_id, semaforo FROM v_semaforo_empleado_proveedor
+        WHERE proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
+        ORDER BY empleado_proveedor_id`,
+      [ids],
+    ),
+    db.query<RequirementRow & { empleado_proveedor_id: number }>(
+      `SELECT r.empleado_proveedor_id, r.tipo_documento_codigo, r.estado, r.vigente_hasta, de.documento_id, de.version_id
+         FROM v_requisitos_empleado_proveedor r
+         JOIN empleados_proveedor ep ON ep.id = r.empleado_proveedor_id
+         LEFT JOIN v_documentos_estado de
+           ON de.empleado_proveedor_id = r.empleado_proveedor_id
+          AND de.tipo_documento_codigo = r.tipo_documento_codigo
+        WHERE ep.proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
+        ORDER BY r.empleado_proveedor_id, r.tipo_documento_codigo`,
+      [ids],
+    ),
+  ]);
+  const requirementsByEmployee = new Map<number, RequirementState[]>();
+  for (const row of requirements.rows) {
+    const list = requirementsByEmployee.get(row.empleado_proveedor_id) ?? [];
+    list.push(map_requirement(row));
+    requirementsByEmployee.set(row.empleado_proveedor_id, list);
+  }
+  for (const row of semaphores.rows) {
+    const list = result.get(row.proveedor_id) ?? [];
+    list.push({
+      subject: { kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: row.empleado_proveedor_id },
+      semaphore: row.semaforo,
+      requirements: requirementsByEmployee.get(row.empleado_proveedor_id) ?? [],
+    });
+    result.set(row.proveedor_id, list);
+  }
+  return result;
+}
+
+/** Ids sin repetir como arreglo JSON (OPENJSON): evita el límite de 2100 parámetros de SQL Server. */
+function to_json_ids(ids: number[]): string {
+  return JSON.stringify([...new Set(ids)]);
+}
+
 async function get_employee_semaphore_db(db: Queryable, employeeId: number): Promise<Semaphore | null> {
   const { rows } = await db.query<{ semaforo: Semaphore }>(
     `SELECT semaforo FROM v_semaforo_empleado_proveedor WHERE empleado_proveedor_id = $1`,
@@ -931,6 +984,17 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         );
         return rows.map((row) => row.empleado_proveedor_id);
       },
+      async list_employee_ids_with_inactive_account_by_providers(providerIds) {
+        if (providerIds.length === 0) return [];
+        const { rows } = await get_db().query<{ empleado_proveedor_id: number }>(
+          `SELECT empleado_proveedor_id FROM usuarios_proveedor
+            WHERE proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1)) AND empleado_proveedor_id IS NOT NULL
+            GROUP BY empleado_proveedor_id
+           HAVING MAX(CAST(activo AS int)) = 0`,
+          [to_json_ids(providerIds)],
+        );
+        return rows.map((row) => row.empleado_proveedor_id);
+      },
       async login(username, password) {
         return with_transaction(async (db) => {
           const { rows } = await db.query<UserRow>(
@@ -1097,6 +1161,15 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         );
         return rows.map(map_employee);
       },
+      async list_employees_by_providers(providerIds) {
+        if (providerIds.length === 0) return [];
+        const { rows } = await get_db().query<EmployeeRow>(
+          `${employeeSelect} WHERE ep.proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1)) AND ep.activo = 1
+            ORDER BY ep.apellido_paterno, ep.primer_nombre`,
+          [to_json_ids(providerIds)],
+        );
+        return rows.map(map_employee);
+      },
       async get_employee(employeeId) {
         return find_employee_db(get_db(), employeeId);
       },
@@ -1105,7 +1178,7 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         // Los ids viajan como arreglo JSON (OPENJSON) para no toparse con el límite de 2100 parámetros.
         const { rows } = await get_db().query<EmployeeRow>(
           `${employeeSelect} WHERE ep.id IN (SELECT CAST(value AS int) FROM OPENJSON($1))`,
-          [JSON.stringify([...new Set(employeeIds)])],
+          [to_json_ids(employeeIds)],
         );
         return rows.map(map_employee);
       },
@@ -1218,21 +1291,10 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         return get_subject_semaphore_db(get_db(), { kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: employeeId });
       },
       async list_semaphores(providerId) {
-        const db = get_db();
-        const { rows } = await db.query<{ empleado_proveedor_id: number }>(
-          `SELECT empleado_proveedor_id FROM v_semaforo_empleado_proveedor
-            WHERE proveedor_id = $1 ORDER BY empleado_proveedor_id`,
-          [providerId],
-        );
-        const result: SubjectSemaphore[] = [];
-        for (const row of rows) {
-          const semaphore = await get_subject_semaphore_db(db, {
-            kind: "EMPLEADO_PROVEEDOR",
-            providerEmployeeId: row.empleado_proveedor_id,
-          });
-          if (semaphore) result.push(semaphore);
-        }
-        return result;
+        return (await list_semaphores_by_providers_db(get_db(), [providerId])).get(providerId) ?? [];
+      },
+      async list_semaphores_by_providers(providerIds) {
+        return list_semaphores_by_providers_db(get_db(), providerIds);
       },
       async add_photo(employeeId, input, actor) {
         if (!sha256Pattern.test(input.sha256)) throw new ValidationError("El hash sha256 no es válido");

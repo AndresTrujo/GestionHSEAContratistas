@@ -169,6 +169,8 @@ export interface ProviderUserRepository {
    * personal. Los que nunca tuvieron cuenta no aparecen aquí. Sin autorización: solo ids.
    */
   list_employee_ids_with_inactive_account(providerId: number): Promise<number[]>;
+  /** Lo mismo para varios proveedores en una sola consulta (los ids de colaborador son únicos entre proveedores). */
+  list_employee_ids_with_inactive_account_by_providers(providerIds: number[]): Promise<number[]>;
   /** Restablece con una contraseña temporal nueva y desbloquea la cuenta. */
   reset_password(userId: number, actor: ActorIdentity): Promise<string>;
   set_user_active(
@@ -192,6 +194,8 @@ export interface ProviderEmployeeRepository {
     providerId: number,
     options?: { includeInactive?: boolean },
   ): Promise<ProviderEmployee[]>;
+  /** Colaboradores activos de varios proveedores en una sola consulta; quien llama los agrupa por `providerId`. */
+  list_employees_by_providers(providerIds: number[]): Promise<ProviderEmployee[]>;
   get_employee(employeeId: number): Promise<ProviderEmployee | null>;
   /** Varios colaboradores en una sola consulta (evita una ida y vuelta a la BD por colaborador). */
   get_employees_by_ids(employeeIds: number[]): Promise<ProviderEmployee[]>;
@@ -229,6 +233,8 @@ export interface ProviderEmployeeRepository {
   /** null si el colaborador no existe o está inactivo. */
   get_semaphore(employeeId: number): Promise<SubjectSemaphore | null>;
   list_semaphores(providerId: number): Promise<SubjectSemaphore[]>;
+  /** Semáforos de varios proveedores con un número fijo de consultas, agrupados por id de proveedor. */
+  list_semaphores_by_providers(providerIds: number[]): Promise<Map<number, SubjectSemaphore[]>>;
   /** Registra una fotografía nueva (la anterior se conserva en el historial). Exige pertenecer al proveedor o `contratistas:gestionar`. */
   add_photo(employeeId: number, input: NewEmployeePhotoInput, actor: ActorIdentity): Promise<EmployeePhoto>;
   /** La fotografía vigente (la más reciente; null si no hay o su archivo fue eliminado), sin autorización; quien llama debe validarla. */

@@ -91,26 +91,26 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
     repositories.providers.list_providers(),
     canReview ? repositories.documents.list_pending_reviews(session.employeeNumber) : Promise.resolve([]),
   ]);
-  const summaries: ProviderSummary[] = await Promise.all(
-    providers.map(async (provider) => {
-      const [allSemaphores, hiddenEmployeeIds] = await Promise.all([
-        repositories.providerEmployees.list_semaphores(provider.id),
-        repositories.providerUsers.list_employee_ids_with_inactive_account(provider.id),
-      ]);
-      // Quien tiene su cuenta eliminada (inactiva) no cuenta, igual que en el listado de personal.
-      const hiddenIds = new Set(hiddenEmployeeIds);
-      const semaphores = allSemaphores.filter(
-        (item) => !(item.subject.kind === "EMPLEADO_PROVEEDOR" && hiddenIds.has(item.subject.providerEmployeeId)),
-      );
-      return {
-        provider,
-        total: semaphores.length,
-        green: semaphores.filter((item) => item.semaphore === "VERDE").length,
-        yellow: semaphores.filter((item) => item.semaphore === "AMARILLO").length,
-        red: semaphores.filter((item) => item.semaphore === "ROJO").length,
-      };
-    }),
-  );
+  // Semáforos y cuentas inactivas de todos los proveedores en un número fijo de consultas (no por proveedor).
+  const providerIds = providers.map((provider) => provider.id);
+  const [semaphoresByProvider, hiddenEmployeeIds] = await Promise.all([
+    repositories.providerEmployees.list_semaphores_by_providers(providerIds),
+    repositories.providerUsers.list_employee_ids_with_inactive_account_by_providers(providerIds),
+  ]);
+  // Quien tiene su cuenta eliminada (inactiva) no cuenta, igual que en el listado de personal.
+  const hiddenIds = new Set(hiddenEmployeeIds);
+  const summaries: ProviderSummary[] = providers.map((provider) => {
+    const semaphores = (semaphoresByProvider.get(provider.id) ?? []).filter(
+      (item) => !(item.subject.kind === "EMPLEADO_PROVEEDOR" && hiddenIds.has(item.subject.providerEmployeeId)),
+    );
+    return {
+      provider,
+      total: semaphores.length,
+      green: semaphores.filter((item) => item.semaphore === "VERDE").length,
+      yellow: semaphores.filter((item) => item.semaphore === "AMARILLO").length,
+      red: semaphores.filter((item) => item.semaphore === "ROJO").length,
+    };
+  });
 
   const term = normalize(search);
   const visible = summaries.filter(
