@@ -4,6 +4,7 @@ import { ModuleIcon } from "@/components/ui/ModuleIcon";
 import { appModules, is_module_visible } from "@/config/modulos";
 import { is_hsea_department_employee } from "@/lib/auth/departamento";
 import { get_session } from "@/lib/auth/sesion";
+import { get_translator } from "@/lib/idioma/idioma";
 import { get_pending_signature_count } from "@/lib/notificaciones/pendientes";
 
 export default async function IndexPage() {
@@ -11,7 +12,7 @@ export default async function IndexPage() {
   if (!session) redirect("/login");
 
   const visibleModules = appModules.filter((appModule) => is_module_visible(appModule, session));
-  const firstName = session.name.split(" ")[0];
+  const firstName = session.name.split(" ")[0] ?? session.name;
   // Colaborador de proveedor con su registro ligado: acceso directo a su QR de entrada a planta.
   const accessHref =
     session.kind === "USUARIO_PROVEEDOR" && !session.isAdministrator && session.providerEmployeeId !== null
@@ -26,53 +27,54 @@ export default async function IndexPage() {
 
   // Solo se cuentan las firmas pendientes de quien tiene acceso a permisos; si falla, la tarjeta se muestra sin contador.
   const pendingCount = await get_pending_signature_count(session);
+  const t = await get_translator();
 
   return (
     <>
-      <h1 className="text-4xl uppercase">Inicio</h1>
+      <h1 className="text-4xl uppercase">{t("home.title")}</h1>
       <p className="mb-8 mt-1 text-neutral-dark">
-        Hola, <strong className="text-brand-navy">{firstName}</strong>. Elige a dónde quieres ir.
+        {t.rich("home.greeting", {
+          name: firstName,
+          strong: (chunks) => <strong className="text-brand-navy">{chunks}</strong>,
+        })}
       </p>
       {visibleModules.length === 0 && !accessHref && !canScan && pendingCount === null ? (
         <p className="rounded-xl border border-neutral-light bg-white p-5 text-neutral-dark">
-          Tu usuario aún no tiene módulos asignados. Pide a HSEA que te asigne un rol.
+          {t("home.noModules")}
         </p>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2">
           {pendingCount !== null && (
             <ModuleCard
-              title="Pendientes de mi firma"
-              description={
-                pendingCount === 0
-                  ? "No tienes permisos esperando tu firma."
-                  : `${pendingCount} ${pendingCount === 1 ? "permiso espera" : "permisos esperan"} tu firma.`
-              }
+              title={t("home.pendingTitle")}
+              description={pendingCount === 0 ? t("home.pendingNone") : t("home.pendingCount", { count: pendingCount })}
               href="/pendientes-firma"
               icon={<ModuleIcon slug="pendientes-firma" />}
               badge={pendingCount}
+              badgeLabel={t("common.pendingBadge")}
             />
           )}
           {visibleModules.map((appModule) => (
             <ModuleCard
               key={appModule.slug}
-              title={appModule.title}
-              description={appModule.description}
+              title={t(`modules.${appModule.slug}.title`)}
+              description={t(`modules.${appModule.slug}.description`)}
               href={appModule.href}
               icon={<ModuleIcon slug={appModule.slug} />}
             />
           ))}
           {canScan && (
             <ModuleCard
-              title="Escanear accesos"
-              description="Escanea el QR de un colaborador para registrar su entrada o salida."
+              title={t("home.scanTitle")}
+              description={t("home.scanDescription")}
               href="/contratistas/ingresos/escanear"
               icon={<ModuleIcon slug="acceso-qr" />}
             />
           )}
           {accessHref && (
             <ModuleCard
-              title="QR de Acceso"
-              description="Muestra tu código QR para entrar a planta."
+              title={t("home.accessQrTitle")}
+              description={t("home.accessQrDescription")}
               href={accessHref}
               icon={<ModuleIcon slug="acceso-qr" />}
             />

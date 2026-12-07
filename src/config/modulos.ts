@@ -1,10 +1,11 @@
 import type { PermissionCode } from "@/config/permisos";
 import type { Session } from "@/lib/auth/sesion";
 
+/** Módulos de la pantalla de inicio. Su título y descripción están en `mensajes` (`modules.<slug>`). */
+export type ModuleSlug = "permisos-trabajo" | "administracion" | "contratistas" | "mis-documentos";
+
 export interface AppModule {
-  slug: string;
-  title: string;
-  description: string;
+  slug: ModuleSlug;
   href: string;
   /** Quién ve el módulo: empleados TFS, usuarios de proveedor o ambos. */
   audience: "EMPLEADO" | "PROVEEDOR" | "TODOS";
@@ -17,24 +18,18 @@ export interface AppModule {
 export const appModules: AppModule[] = [
   {
     slug: "permisos-trabajo",
-    title: "Permisos de trabajo",
-    description: "Solicitud, autorización y cierre de permisos por tipo.",
     href: "/permisos-trabajo",
     audience: "TODOS",
     providerRole: "COLABORADOR",
   },
   {
     slug: "administracion",
-    title: "Administración",
-    description: "Roles, cargos de área y proveedores.",
     href: "/administracion",
     audience: "EMPLEADO",
     employeePermissions: ["roles:administrar", "organizacion:administrar", "contratistas:gestionar", "auditoria:ver"],
   },
   {
     slug: "contratistas",
-    title: "Control de contratistas",
-    description: "Personal y documentación de cada proveedor.",
     href: "/contratistas",
     audience: "TODOS",
     providerRole: "ADMINISTRADOR",
@@ -47,8 +42,6 @@ export const appModules: AppModule[] = [
   },
   {
     slug: "mis-documentos",
-    title: "Mi documentación",
-    description: "Consulta tus documentos y el estatus de tu semáforo.",
     href: "/mis-documentos",
     audience: "PROVEEDOR",
     providerRole: "COLABORADOR",

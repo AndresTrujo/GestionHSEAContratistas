@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { IdentityBadge, type Identity } from "./IdentityBadge";
 
 export interface NavItem {
@@ -27,6 +28,7 @@ const linkBase =
  */
 export function MainNav({ items, identity }: MainNavProps) {
   const pathname = usePathname();
+  const t = useTranslations("nav");
   const [open, set_open] = useState(false);
 
   if (pathname === "/inicio") return null;
@@ -41,7 +43,7 @@ export function MainNav({ items, identity }: MainNavProps) {
 
   return (
     <>
-      <nav aria-label="Navegación principal" className="hidden items-center gap-1 md:flex">
+      <nav aria-label={t("label")} className="hidden items-center gap-1 md:flex">
         {items.map((item) => (
           <Link key={item.href} href={item.href} aria-current={is_active(item.href) ? "page" : undefined} className={`${get_link_class(item.href)} min-w-28`}>
             {item.label}
@@ -59,11 +61,11 @@ export function MainNav({ items, identity }: MainNavProps) {
         <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           {open ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
         </svg>
-        Menú
+        {t("menu")}
       </button>
 
       {open && (
-        <nav id="menu-movil" aria-label="Navegación principal" className="absolute inset-x-0 top-full border-t border-white/20 bg-brand-navy-alt px-4 py-3 shadow-lg md:hidden">
+        <nav id="menu-movil" aria-label={t("label")} className="absolute inset-x-0 top-full border-t border-white/20 bg-brand-navy-alt px-4 py-3 shadow-lg md:hidden">
           <div className="mb-3 border-b border-white/15 pb-3">
             <IdentityBadge identity={identity} />
           </div>
