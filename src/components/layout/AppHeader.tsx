@@ -23,29 +23,41 @@ export async function AppHeader({ identity, navItems, vapidPublicKey, isProvider
   return (
     <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
       <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 py-2">
-        <Link href="/inicio" className="mr-2 flex items-center gap-3 font-display text-lg uppercase leading-tight focus-visible:outline-white sm:text-xl">
+        <Link href="/inicio" className="mr-2 flex min-w-0 items-center gap-3 font-display text-lg uppercase leading-tight focus-visible:outline-white sm:text-xl">
           {/* El logotipo es azul marino: va sobre una placa blanca para contrastar con el encabezado. */}
           <span className="flex shrink-0 items-center rounded-md bg-white px-2 py-1">
             <Image src="/logos/tfs.png" alt={t("common.tfsLogo")} width={360} height={143} priority className="h-7 w-auto sm:h-8" />
           </span>
-          <span>
+          <span className="min-w-0">
             {t.rich(isProviderAdministrator ? "common.brandContractors" : "common.brand", {
               accent: (chunks) => <span className="text-brand-cyan">{chunks}</span>,
             })}
           </span>
         </Link>
 
-        <MainNav items={navItems} identity={identity} />
+        <MainNav
+          items={navItems}
+          identity={identity}
+          mobileTools={
+            <>
+              <LanguageToggle />
+              {vapidPublicKey && <PushNotificationsButton vapidPublicKey={vapidPublicKey} />}
+            </>
+          }
+        />
 
-        <div className="ml-auto flex items-center gap-3">
-          <LanguageToggle />
-          {vapidPublicKey && <PushNotificationsButton vapidPublicKey={vapidPublicKey} />}
+        <div className="ml-auto flex shrink-0 items-center gap-3">
+          {/* En celulares el idioma y las notificaciones van dentro del menú (MainNav). */}
+          <div className="hidden items-center gap-3 md:flex">
+            <LanguageToggle />
+            {vapidPublicKey && <PushNotificationsButton vapidPublicKey={vapidPublicKey} />}
+          </div>
           <form action={logout_action} className="flex items-center gap-3 text-sm">
-            {/* Avatar solo en pantallas pequeñas; nombre y detalle desde lg. */}
+            {/* Nombre y detalle desde lg; avatar en tabletas. En celulares la identidad se ve dentro del menú. */}
             <div className="hidden lg:block">
               <IdentityBadge identity={identity} />
             </div>
-            <div className="lg:hidden">
+            <div className="hidden md:block lg:hidden">
               <IdentityBadge identity={identity} compact />
             </div>
             <button
