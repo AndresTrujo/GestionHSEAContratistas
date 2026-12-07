@@ -1,5 +1,5 @@
 ﻿import type { PermitType, SignerRole, WorkPermit } from "@/domain/permisos";
-import { get_jsa_participants, get_participant_key, jsaSlug } from "./jsa";
+import { get_jsa_participants, get_participant_key, is_jsa_self_approved, jsaSlug } from "./jsa";
 
 /** Catálogo de formatos controlados de HSEA (fuente: archivos FO-xxxx vigentes). */
 export const permitTypes: PermitType[] = [
@@ -96,6 +96,8 @@ export function is_next_approval_signature(permit: WorkPermit, key: string): boo
   if (permit.permitTypeSlug === "trabajos-calientes" && key === "tfs_executor" && permit.fields.requiresTfsWorkSignature === false) {
     return false;
   }
+  // JSA de Field Service: solo firma el responsable del trabajo; el área y HSE no forman parte del flujo.
+  if (is_jsa_self_approved(permit) && (key === "operational_manager" || key === "hsea")) return false;
   const order = approvalSignatureOrder[permit.permitTypeSlug];
   if (!order) return true;
 
@@ -110,8 +112,9 @@ export function is_next_approval_signature(permit: WorkPermit, key: string): boo
   const has_signed = (signatureKey: string) => permit.signatures.some((signature) => signature.key === signatureKey);
   if (!effectiveOrder.slice(0, position).every(has_signed)) return false;
 
-  // AST: el responsable del área y HSE esperan a que todos los participantes hayan firmado.
-  if (permit.permitTypeSlug === jsaSlug && key !== "executor") {
+  // AST: el responsable del área y HSE esperan a que todos los participantes hayan firmado. Si lo autoriza
+  // Field Service, la firma del responsable del trabajo es la autorización y también espera a los participantes.
+  if (permit.permitTypeSlug === jsaSlug && (key !== "executor" || is_jsa_self_approved(permit))) {
     return get_jsa_participants(permit).every((participant) => has_signed(get_participant_key(participant.position)));
   }
   return true;

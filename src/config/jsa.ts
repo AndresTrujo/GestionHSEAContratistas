@@ -257,6 +257,27 @@ export const jsaApprovalSignatures = [
   { key: "hsea", label: "HSE", help: "" },
 ] as const;
 
+/** Aprobaciones que se omiten cuando el JSA lo autoriza Field Service con su propia firma. */
+export const jsaSelfApprovalSkippedLabel = "No requerida: autorización Field Service";
+
+/**
+ * JSA elaborado por alguien con el rol Field Service (FISE). Se fija al crearlo (`selfApprovalFise`) y no
+ * depende del rol vigente: asignar o revocar el rol después no cambia el flujo de un JSA existente.
+ */
+export function is_jsa_self_approved(permit: WorkPermit): boolean {
+  return permit.permitTypeSlug === jsaSlug && permit.fields.selfApprovalFise === true;
+}
+
+/**
+ * Aprobaciones que necesita el JSA para quedar autorizado: las tres normalmente; solo la del responsable
+ * del trabajo (firmada por quien lo elaboró) cuando lo autoriza Field Service.
+ */
+export function get_jsa_required_approvals(permit: WorkPermit): (typeof jsaApprovalSignatures)[number][] {
+  return is_jsa_self_approved(permit)
+    ? jsaApprovalSignatures.filter((item) => item.key === "executor")
+    : [...jsaApprovalSignatures];
+}
+
 export function get_participant_key(position: number): string {
   return `participant_${position}`;
 }
@@ -296,7 +317,8 @@ const jsaSignatureStageLabels: Record<string, string> = {
 
 /**
  * Etapa de firma pendiente del JSA: primero todos los participantes vigentes, luego
- * responsable de tarea, responsable del área y HSE. `null` cuando ya no falta ninguna firma.
+ * responsable de tarea, responsable del área y HSE (solo responsable de tarea si lo autoriza
+ * Field Service). `null` cuando ya no falta ninguna firma.
  */
 export function get_jsa_signature_stage(permit: WorkPermit): { label: string; detail?: string } | null {
   const has_signed = (key: string) => permit.signatures.some((signature) => signature.key === key);
@@ -305,7 +327,7 @@ export function get_jsa_signature_stage(permit: WorkPermit): { label: string; de
   if (signedParticipants < participants.length) {
     return { label: "Participantes", detail: `${signedParticipants}/${participants.length}` };
   }
-  const pending = jsaApprovalSignatures.find((item) => !has_signed(item.key));
+  const pending = get_jsa_required_approvals(permit).find((item) => !has_signed(item.key));
   return pending ? { label: jsaSignatureStageLabels[pending.key] ?? pending.label } : null;
 }
 

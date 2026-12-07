@@ -1,6 +1,6 @@
 import type { PermitStatus, WorkPermit } from "@/domain/permisos";
 import { confinedApprovalSignatures, confinedClosingSignature, confinedSlug } from "./espacios_confinados";
-import { get_jsa_participants, get_participant_key, jsaApprovalSignatures, jsaSlug } from "./jsa";
+import { get_jsa_participants, get_jsa_required_approvals, get_participant_key, jsaSlug } from "./jsa";
 import { stopSignatures, stopSlug } from "./observacion_stop";
 import { heightsApprovalSignatures, heightsSlug } from "./trabajos_alturas";
 import { is_next_approval_signature } from "./tipos_permiso";
@@ -40,7 +40,8 @@ const expectedSignaturesByType: Record<string, (permit: WorkPermit) => Partial<R
   }),
   [jsaSlug]: (permit) => ({
     submitted: [
-      ...jsaApprovalSignatures.map((item) => ({ key: item.key, label: item.label })),
+      // Si lo autoriza Field Service, no se espera (ni se avisa) al responsable del área ni a HSE.
+      ...get_jsa_required_approvals(permit).map((item) => ({ key: item.key, label: item.label })),
       ...get_jsa_participants(permit).map((participant) => ({
         key: get_participant_key(participant.position),
         label: "Participante",

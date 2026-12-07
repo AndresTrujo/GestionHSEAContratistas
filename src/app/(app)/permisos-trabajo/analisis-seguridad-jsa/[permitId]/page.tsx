@@ -15,11 +15,13 @@ import {
   get_jsa_steps,
   get_participant_key,
   get_risk_level,
+  is_jsa_self_approved,
   jsaApprovalSignatures,
   jsaChecklists,
   jsaEnvironmental,
   jsaHazards,
   jsaPermitQuestions,
+  jsaSelfApprovalSkippedLabel,
   jsaSlug,
 } from "@/config/jsa";
 import { find_permit_type } from "@/config/tipos_permiso";
@@ -39,6 +41,10 @@ const blockedMessages: Record<string, string> = {
   hsea: "Es necesario que todos los participantes, el responsable de tarea y el responsable de área firmen antes.",
 };
 
+/** Mensajes de la firma del responsable del trabajo cuando el JSA lo autoriza Field Service. */
+const selfApprovalPendingMessage = "Es necesario que todos los participantes firmen antes de autorizar el JSA.";
+const selfApprovalOwnerMessage = "Este JSA lo autoriza Field Service: solo quien lo elaboró puede firmar como responsable del trabajo.";
+
 const errorMessages: Record<string, string> = {
   ...signErrorMessages,
   participant_remove_role: "Solo el Supervisor HSEA y el Administrador HSEA pueden eliminar participantes.",
@@ -46,6 +52,7 @@ const errorMessages: Record<string, string> = {
     "Este participante está ligado a otra persona: solo ella (o un usuario de su proveedor, si es colaborador de un contratista) puede firmar por él.",
   signature: "La firma no es válida; dibújala de nuevo.",
   order: "Debes esperar a que firmen los participantes y el responsable anterior.",
+  self_approval_owner: selfApprovalOwnerMessage,
 };
 
 export default async function JsaDetailPage({ params, searchParams }: JsaDetailPageProps) {
@@ -73,6 +80,8 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
   );
   const permitType = find_permit_type(jsaSlug);
   const jsaPath = `/permisos-trabajo/${jsaSlug}`;
+  const isSelfApproved = is_jsa_self_approved(permit);
+  const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
 
   return (
     <>
@@ -271,19 +280,33 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
 
       <div className="mb-6">
         <SectionCard title="Aprobaciones">
+          {isSelfApproved && (
+            <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
+              <strong>Autorización Field Service.</strong> Este JSA lo elaboró personal de Field Service: queda autorizado
+              con la firma de quien lo elaboró como responsable del trabajo, una vez que firmen todos los participantes.
+              No requiere las firmas del responsable del área ni de HSE.
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-3">
-            {jsaApprovalSignatures.map((item) => (
-              <SignatureBox
-                key={item.key}
-                action={sign_jsa}
-                permit={permit}
-                signatureKey={item.key}
-                label={item.label}
-                description={item.help}
-                canSign={permit.status === "submitted"}
-                blockedMessage={blockedMessages[item.key]}
-              />
-            ))}
+            {jsaApprovalSignatures.map((item) => {
+              const isSkipped = isSelfApproved && item.key !== "executor";
+              const isSelfApproval = isSelfApproved && item.key === "executor";
+              return (
+                <SignatureBox
+                  key={item.key}
+                  action={sign_jsa}
+                  permit={permit}
+                  signatureKey={item.key}
+                  label={item.label}
+                  description={isSkipped ? jsaSelfApprovalSkippedLabel : item.help}
+                  canSign={permit.status === "submitted" && (!isSelfApproval || isAuthor)}
+                  disabled={isSkipped}
+                  blockedMessage={
+                    isSelfApproval ? (isAuthor ? selfApprovalPendingMessage : selfApprovalOwnerMessage) : blockedMessages[item.key]
+                  }
+                />
+              );
+            })}
           </div>
         </SectionCard>
       </div>

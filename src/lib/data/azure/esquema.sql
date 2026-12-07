@@ -1616,7 +1616,8 @@ INSERT INTO dbo.roles (codigo, nombre, descripcion, es_sistema) VALUES
   (N'RESPONSABLE_TAREA', N'Responsable de la tarea', N'Firma como responsable de ejecutar la tarea', 1),
   (N'SERVICIO_MEDICO',   N'Servicio médico',         N'Firma permisos como servicio médico y valida exámenes médicos de contratistas', 1),
   (N'GERENTE_AREA',      N'Gerente de área',         N'Ve y da seguimiento a permisos de su línea de mando', 1),
-  (N'CONSULTA',          N'Consulta',                N'Solo lectura', 1);
+  (N'CONSULTA',          N'Consulta',                N'Solo lectura', 1),
+  (N'FISE',              N'Field Service',           N'Elabora JSA y los autoriza con su propia firma como responsable del trabajo', 1);
 
 INSERT INTO dbo.rol_permisos (rol_id, permiso_codigo)
 SELECT r.id, x.permiso FROM dbo.roles r JOIN (VALUES
@@ -1636,7 +1637,9 @@ SELECT r.id, x.permiso FROM dbo.roles r JOIN (VALUES
   (N'SERVICIO_MEDICO',N'firmar:servicio_medico'), (N'SERVICIO_MEDICO',N'contratistas:validar_medico'),
   (N'SERVICIO_MEDICO',N'permisos:ver_area'), (N'SERVICIO_MEDICO',N'organizacion:ver'),
   (N'GERENTE_AREA',N'permisos:ver_area'), (N'GERENTE_AREA',N'organizacion:ver'),
-  (N'CONSULTA',N'permisos:ver_area'), (N'CONSULTA',N'organizacion:ver')
+  (N'CONSULTA',N'permisos:ver_area'), (N'CONSULTA',N'organizacion:ver'),
+  (N'FISE',N'firmar:responsable_tarea'), (N'FISE',N'permisos:crear'),
+  (N'FISE',N'permisos:ver_area')
 ) AS x(rol, permiso) ON x.rol = r.codigo;
 
 -- Roles de firma de los formatos (claves de src/config/*). Los que no exigen
