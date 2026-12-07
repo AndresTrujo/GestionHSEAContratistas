@@ -14,9 +14,13 @@ export const es = {
     switchTo: "Cambiar el idioma a {language}",
   },
   common: {
-    appName: "Gestión HSEA",
-    appNameAccent: "Contratistas",
-    appTitle: "Plataforma de gestión digital HSEA",
+    /** Nombre corto de la app instalada (pantalla de inicio del teléfono). */
+    appName: "Permisos de Trabajo",
+    /** Nombre de la plataforma (login y encabezado); `<accent>` va en el color de acento. */
+    brand: "Plataforma para <accent>Permisos de Trabajo</accent>",
+    /** Nombre que ve solo el administrador de un proveedor. */
+    brandContractors: "Gestión HSEA <accent>Contratistas</accent>",
+    appTitle: "Plataforma para Permisos de Trabajo",
     appDescription: "Permisos de trabajo y control de contratistas",
     loading: "Cargando…",
     skipToContent: "Saltar al contenido",

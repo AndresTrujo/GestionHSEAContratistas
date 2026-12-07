@@ -18,7 +18,7 @@ self.addEventListener("push", (event) => {
   } catch {
     data = { body: event.data ? event.data.text() : "" };
   }
-  const title = data.title || "Gestión HSEA";
+  const title = data.title || "Permisos de Trabajo";
   event.waitUntil(
     self.registration.showNotification(title, {
       body: data.body || "",
