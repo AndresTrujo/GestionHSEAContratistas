@@ -14,6 +14,7 @@ export const en: Messages = {
     appName: "Work Permits",
     brand: "<accent>Work Permit</accent> Platform",
     brandContractors: "HSEA Management <accent>Contractors</accent>",
+    tfsLogo: "TFS logo",
     appTitle: "Work Permit Platform",
     appDescription: "Work permits and contractor control",
     loading: "Loading…",

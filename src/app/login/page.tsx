@@ -1,4 +1,5 @@
-﻿import Link from "next/link";
+﻿import Image from "next/image";
+import Link from "next/link";
 import { LanguageToggle } from "@/components/layout/LanguageToggle";
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { es, type Messages } from "@/config/mensajes/es";
@@ -53,6 +54,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
         <LanguageToggle />
       </div>
       <div className="w-full max-w-sm rounded-2xl bg-white p-8 shadow-xl">
+        <Image src="/logos/tfs.png" alt={t("common.tfsLogo")} width={360} height={143} priority className="mx-auto mb-6 h-16 w-auto" />
         <p className="mb-1 text-xs font-bold uppercase tracking-widest text-neutral-dark">{t("login.platform")}</p>
         <h1 className="mb-6 text-3xl uppercase leading-tight text-brand-navy">
           {t.rich("common.brand", { accent: (chunks) => <span className="text-brand-green">{chunks}</span> })}
