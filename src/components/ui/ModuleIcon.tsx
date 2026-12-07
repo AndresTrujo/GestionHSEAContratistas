@@ -9,6 +9,8 @@ const iconPaths: Record<string, string[]> = {
   "mis-documentos": ["M14 3H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h10a1 1 0 0 0 1-1V7z", "M14 3v4h4", "M9 13h6M9 17h6"],
   // Lápiz con línea (firma pendiente)
   "pendientes-firma": ["M4 20l1-4L16.5 4.5a2.1 2.1 0 0 1 3 3L8 19z", "M14 7l3 3", "M12 20h8"],
+  // Triángulo de advertencia (análisis de peligros)
+  jsa: ["M10.3 4.2 2.8 17.5A2 2 0 0 0 4.5 20.5h15a2 2 0 0 0 1.7-3L13.7 4.2a2 2 0 0 0-3.4 0z", "M12 9.5v4.5", "M12 17h.01"],
   // Código QR
   "acceso-qr": [
     "M4 4h6v6H4z",

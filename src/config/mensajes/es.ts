@@ -63,6 +63,8 @@ export const es = {
     scanDescription: "Escanea el QR de un colaborador para registrar su entrada o salida.",
     accessQrTitle: "QR de Acceso",
     accessQrDescription: "Muestra tu código QR para entrar a planta.",
+    jsaTitle: "JSA",
+    jsaDescription: "Análisis de seguridad de los trabajos: pasos, peligros y controles.",
   },
   login: {
     platform: "Plataforma HSEA",
