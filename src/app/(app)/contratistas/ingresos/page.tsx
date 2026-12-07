@@ -23,12 +23,13 @@ import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 
 interface EntriesPageProps {
-  searchParams: Promise<{ proveedor?: string }>;
+  /** `proveedor`: personal para el ingreso manual; `dentroProveedor` y `orden`: filtro de "Dentro de la planta ahora". */
+  searchParams: Promise<{ proveedor?: string; dentroProveedor?: string; orden?: string }>;
 }
 
 export default async function EntriesPage({ searchParams }: EntriesPageProps) {
   await require_employee_permission("contratistas:registrar_ingresos");
-  const { proveedor } = await searchParams;
+  const { proveedor, dentroProveedor, orden } = await searchParams;
   const t = await get_translator();
   const locale = await get_locale();
   const providerId = Number(proveedor);
@@ -62,6 +63,7 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
       const employee = await repositories.providerEmployees.get_employee(entry.providerEmployeeId);
       return {
         entry,
+        providerId: employee?.providerId ?? null,
         name: employee
           ? [employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname].filter(Boolean).join(" ")
           : t("contractors.common.workerFallback", { id: entry.providerEmployeeId }),
@@ -70,6 +72,23 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
     }),
   );
   insideEntries.sort((first, second) => second.entry.enteredAt.localeCompare(first.entry.enteredAt));
+
+  // Filtro y orden de "Dentro de la planta ahora": solo se ofrecen los proveedores con alguien dentro.
+  const insideProviders = [
+    ...new Map(
+      insideEntries.flatMap(({ providerId: id, company }) => (id === null ? [] : [[id, company] as const])),
+    ),
+  ].sort((first, second) => first[1].localeCompare(second[1], locale));
+  const insideProviderId = Number(dentroProveedor);
+  const insideProviderFilter = insideProviders.some(([id]) => id === insideProviderId) ? insideProviderId : null;
+  const sortByProvider = orden === "proveedor";
+  const visibleInsideEntries = insideEntries.filter(
+    (item) => insideProviderFilter === null || item.providerId === insideProviderFilter,
+  );
+  if (sortByProvider) {
+    // Orden estable: dentro de cada proveedor se conserva la entrada más reciente primero.
+    visibleInsideEntries.sort((first, second) => first.company.localeCompare(second.company, locale));
+  }
 
   const allowedToday = todayEntries.filter((entry) => entry.result === "PERMITIDO").length;
   const deniedToday = todayEntries.filter((entry) => entry.result === "DENEGADO").length;
@@ -127,8 +146,37 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
       <section className={cardClass} aria-labelledby="titulo-dentro">
         <h2 id="titulo-dentro" className="mb-1 text-2xl uppercase">{t("contractors.entries.insideNow")}</h2>
         <p className="mb-4 text-sm text-neutral-dark">{t("contractors.entries.insideHelp")}</p>
-        {insideEntries.length === 0 ? (
-          <p className="rounded-lg bg-neutral-light/20 px-4 py-6 text-center text-sm text-neutral-dark">{t("contractors.entries.nobodyInside")}</p>
+        {insideEntries.length > 0 && (
+          <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+            {provider && <input type="hidden" name="proveedor" value={provider.id} />}
+            <div className="min-w-56 flex-1">
+              <label htmlFor="dentroProveedor" className={labelClass}>{t("contractors.common.provider")}</label>
+              <select id="dentroProveedor" name="dentroProveedor" defaultValue={insideProviderFilter ?? ""} className={inputClass}>
+                <option value="">{t("contractors.entries.insideAllProviders")}</option>
+                {insideProviders.map(([id, name]) => (
+                  <option key={id} value={id}>{name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="min-w-56 flex-1">
+              <label htmlFor="orden" className={labelClass}>{t("contractors.entries.insideSortBy")}</label>
+              <select id="orden" name="orden" defaultValue={sortByProvider ? "proveedor" : ""} className={inputClass}>
+                <option value="">{t("contractors.entries.insideSortRecent")}</option>
+                <option value="proveedor">{t("contractors.entries.insideSortProvider")}</option>
+              </select>
+            </div>
+            <button type="submit" className={secondaryButtonClass}>{t("contractors.common.filter")}</button>
+            {(insideProviderFilter !== null || sortByProvider) && (
+              <Link href={provider ? `/contratistas/ingresos?proveedor=${provider.id}` : "/contratistas/ingresos"} className={secondaryButtonClass}>
+                {t("contractors.common.clearFilters")}
+              </Link>
+            )}
+          </form>
+        )}
+        {visibleInsideEntries.length === 0 ? (
+          <p className="rounded-lg bg-neutral-light/20 px-4 py-6 text-center text-sm text-neutral-dark">
+            {insideEntries.length === 0 ? t("contractors.entries.nobodyInside") : t("contractors.entries.nobodyInsideProvider")}
+          </p>
         ) : (
           <div className="overflow-x-auto">
             <table className={tableClass}>
@@ -144,7 +192,7 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
                 </tr>
               </thead>
               <tbody>
-                {insideEntries.map(({ entry, name, company }) => (
+                {visibleInsideEntries.map(({ entry, name, company }) => (
                   <tr key={entry.id} className="hover:bg-neutral-light/10">
                     <td className={tdClass}>
                       <span className="font-bold">{name}</span>
@@ -188,6 +236,8 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
         defaultOpen={Boolean(provider)}
       >
         <form method="get" className="mb-4 flex flex-wrap items-end gap-3">
+          {insideProviderFilter !== null && <input type="hidden" name="dentroProveedor" value={insideProviderFilter} />}
+          {sortByProvider && <input type="hidden" name="orden" value="proveedor" />}
           <div className="min-w-64 flex-1">
             <label htmlFor="proveedor" className={labelClass}>{t("contractors.common.provider")}</label>
             <select id="proveedor" name="proveedor" defaultValue={provider?.id ?? ""} className={inputClass}>
