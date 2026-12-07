@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 import { remove_push_subscription, save_push_subscription } from "@/lib/notificaciones/acciones";
 import { InstallTutorial } from "./InstallTutorial";
 
@@ -39,20 +40,12 @@ function to_input(subscription: PushSubscription) {
   return { endpoint: subscription.endpoint, p256dh: keys.p256dh ?? "", auth: keys.auth ?? "" };
 }
 
-const stateLabels: Record<PushState, string> = {
-  loading: "Notificaciones",
-  unsupported: "Notificaciones no disponibles",
-  ios_install: "Notificaciones: instala la app",
-  denied: "Notificaciones bloqueadas",
-  off: "Notificaciones desactivadas",
-  on: "Notificaciones activadas",
-};
-
 /**
  * Campana del encabezado: activa o desactiva los avisos push de firmas pendientes en este dispositivo.
  * En iPhone explica cómo agregar la app a la pantalla de inicio (sin eso iOS no permite push).
  */
 export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsButtonProps) {
+  const t = useTranslations("push");
   const [state, set_state] = useState<PushState>("loading");
   const [isOpen, set_is_open] = useState(false);
   const [isBusy, set_is_busy] = useState(false);
@@ -119,12 +112,12 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
         }));
       const result = await save_push_subscription(to_input(subscription));
       if (!result.ok) {
-        set_error("No se pudo registrar este dispositivo. Intenta de nuevo.");
+        set_error(t("errorRegister"));
         return;
       }
       set_state("on");
     } catch {
-      set_error("No se pudieron activar las notificaciones en este dispositivo.");
+      set_error(t("errorEnable"));
     } finally {
       set_is_busy(false);
     }
@@ -142,13 +135,14 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
       }
       set_state("off");
     } catch {
-      set_error("No se pudieron desactivar las notificaciones.");
+      set_error(t("errorDisable"));
     } finally {
       set_is_busy(false);
     }
   }
 
   const needsAttention = state === "off" || state === "ios_install";
+  const stateLabel = t(`states.${state}`);
 
   return (
     <div ref={containerRef} className="relative">
@@ -157,8 +151,8 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
         onClick={() => set_is_open((open) => !open)}
         aria-expanded={isOpen}
         aria-controls={panelId}
-        aria-label={stateLabels[state]}
-        title={stateLabels[state]}
+        aria-label={stateLabel}
+        title={stateLabel}
         className="relative inline-flex h-11 w-11 items-center justify-center rounded-lg border border-white/40 hover:bg-white/10 focus-visible:outline-white md:h-10 md:w-10"
       >
         <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -178,15 +172,15 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
         <div
           id={panelId}
           role="dialog"
-          aria-label="Notificaciones de firmas"
+          aria-label={t("panelLabel")}
           className="absolute right-0 top-full z-40 mt-2 w-[min(20rem,calc(100vw-2rem))] rounded-xl bg-white p-4 text-sm text-neutral-dark shadow-xl ring-1 ring-neutral-light"
         >
-          <h2 className="font-display text-base uppercase text-brand-navy">Notificaciones</h2>
+          <h2 className="font-display text-base uppercase text-brand-navy">{t("title")}</h2>
 
-          {state === "loading" && <p className="mt-2">Revisando este dispositivo…</p>}
+          {state === "loading" && <p className="mt-2">{t("checking")}</p>}
 
           {state === "unsupported" && (
-            <p className="mt-2">Este navegador no admite notificaciones push. Usa Chrome, Edge o Safari actualizados.</p>
+            <p className="mt-2">{t("unsupported")}</p>
           )}
 
           {state === "ios_install" && (
@@ -196,36 +190,33 @@ export function PushNotificationsButton({ vapidPublicKey }: PushNotificationsBut
           )}
 
           {state === "denied" && (
-            <p className="mt-2">
-              Bloqueaste las notificaciones para este sitio. Permítelas en la configuración del navegador (o del
-              teléfono) y vuelve a abrir la app.
-            </p>
+            <p className="mt-2">{t("denied")}</p>
           )}
 
           {state === "off" && (
             <div className="mt-2 space-y-3">
-              <p>Recibe un aviso en este dispositivo cuando un permiso necesite tu firma o cambie de estado.</p>
+              <p>{t("offDescription")}</p>
               <button
                 type="button"
                 onClick={enable_notifications}
                 disabled={isBusy}
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-navy px-4 font-bold text-white hover:bg-brand-navy-alt disabled:opacity-60"
               >
-                {isBusy ? "Activando…" : "Activar notificaciones"}
+                {isBusy ? t("enabling") : t("enable")}
               </button>
             </div>
           )}
 
           {state === "on" && (
             <div className="mt-2 space-y-3">
-              <p>Las notificaciones están activadas en este dispositivo.</p>
+              <p>{t("onDescription")}</p>
               <button
                 type="button"
                 onClick={disable_notifications}
                 disabled={isBusy}
                 className="inline-flex min-h-11 w-full items-center justify-center rounded-lg border border-neutral-light px-4 font-bold text-brand-navy hover:bg-neutral-light/30 disabled:opacity-60"
               >
-                {isBusy ? "Desactivando…" : "Desactivar en este dispositivo"}
+                {isBusy ? t("disabling") : t("disable")}
               </button>
             </div>
           )}

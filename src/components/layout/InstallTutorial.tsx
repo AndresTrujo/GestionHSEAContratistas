@@ -1,35 +1,19 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { useTranslations } from "use-intl";
 
 interface TutorialStep {
   title: string;
   text: ReactNode;
 }
 
-const steps: TutorialStep[] = [
-  {
-    title: "Toca Compartir",
-    text: (
-      <>
-        Abre esta página en <strong>Safari</strong> y toca el botón <strong>Compartir</strong> (el cuadro con la flecha hacia arriba) en la barra
-        de abajo.
-      </>
-    ),
-  },
-  {
-    title: "Agregar a pantalla de inicio",
-    text: (
-      <>
-        Desliza el menú y elige <strong>Agregar a pantalla de inicio</strong>; después toca <strong>Agregar</strong>.
-      </>
-    ),
-  },
-  {
-    title: "Abre la app desde el ícono",
-    text: <>Cierra Safari, abre la app desde el ícono nuevo y activa aquí las notificaciones.</>,
-  },
-];
+/** Claves de texto de cada paso (título y explicación con negritas), en orden. */
+const stepKeys = [
+  { title: "shareTitle", text: "shareText" },
+  { title: "addTitle", text: "addText" },
+  { title: "openTitle", text: "openText" },
+] as const;
 
 const stepDurationMs = 3200;
 
@@ -117,6 +101,11 @@ const scenes = [ShareScene, AddScene, HomeScene];
  * Pasa solo de paso en paso; si la persona prefiere menos movimiento, queda quieto y se avanza con los puntos.
  */
 export function InstallTutorial() {
+  const t = useTranslations("installTutorial");
+  const steps: TutorialStep[] = stepKeys.map((keys) => ({
+    title: t(keys.title),
+    text: t.rich(keys.text, { strong: (chunks) => <strong>{chunks}</strong> }),
+  }));
   const [stepIndex, set_step_index] = useState(0);
   const [isPaused, set_is_paused] = useState(false);
 
@@ -126,7 +115,7 @@ export function InstallTutorial() {
 
   useEffect(() => {
     if (isPaused) return;
-    const timer = setInterval(() => set_step_index((current) => (current + 1) % steps.length), stepDurationMs);
+    const timer = setInterval(() => set_step_index((current) => (current + 1) % stepKeys.length), stepDurationMs);
     return () => clearInterval(timer);
   }, [isPaused]);
 
@@ -135,18 +124,18 @@ export function InstallTutorial() {
 
   return (
     <div className="space-y-3">
-      <p>En iPhone los avisos solo llegan si la app está en tu pantalla de inicio.</p>
+      <p>{t("intro")}</p>
       {/* La key reinicia la animación de la escena en cada paso. */}
       <div key={stepIndex} aria-hidden="true">
         <Scene />
       </div>
       <div aria-live="polite">
         <p className="font-bold text-brand-navy">
-          Paso {stepIndex + 1} de {steps.length}: {step?.title}
+          {t("stepOfTotal", { step: stepIndex + 1, total: steps.length, title: step?.title ?? "" })}
         </p>
         <p className="mt-1">{step?.text}</p>
       </div>
-      <div className="flex items-center justify-center gap-2" role="group" aria-label="Pasos del tutorial">
+      <div className="flex items-center justify-center gap-2" role="group" aria-label={t("stepsLabel")}>
         {steps.map((item, index) => (
           <button
             key={item.title}
@@ -155,7 +144,7 @@ export function InstallTutorial() {
               set_step_index(index);
               set_is_paused(true);
             }}
-            aria-label={`Ir al paso ${index + 1}: ${item.title}`}
+            aria-label={t("goToStep", { step: index + 1, title: item.title })}
             aria-current={index === stepIndex ? "step" : undefined}
             className="flex h-8 w-8 items-center justify-center rounded-full"
           >
@@ -163,7 +152,7 @@ export function InstallTutorial() {
           </button>
         ))}
       </div>
-      <p className="text-center text-xs">Requiere iOS 16.4 o posterior.</p>
+      <p className="text-center text-xs">{t("requirement")}</p>
     </div>
   );
 }

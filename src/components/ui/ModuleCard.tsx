@@ -9,9 +9,11 @@ interface ModuleCardProps {
   icon?: ReactNode;
   /** Contador junto al título (p. ej. pendientes); no se muestra si es 0 o no se indica. */
   badge?: number;
+  /** Texto para lectores de pantalla después del contador (p. ej. "pendientes"). */
+  badgeLabel?: string;
 }
 
-export function ModuleCard({ title, description, href, icon, badge }: ModuleCardProps) {
+export function ModuleCard({ title, description, href, icon, badge, badgeLabel = "pendientes" }: ModuleCardProps) {
   return (
     <Link
       href={href}
@@ -28,7 +30,7 @@ export function ModuleCard({ title, description, href, icon, badge }: ModuleCard
           {badge !== undefined && badge > 0 && (
             <span className="inline-flex min-w-6 items-center justify-center rounded-full bg-brand-green px-2 py-0.5 font-sans text-xs font-bold normal-case text-white">
               {badge}
-              <span className="sr-only"> pendientes</span>
+              <span className="sr-only"> {badgeLabel}</span>
             </span>
           )}
         </h2>
