@@ -20,6 +20,7 @@ export const es = {
     brand: "Plataforma para <accent>Permisos de Trabajo</accent>",
     /** Nombre que ve solo el administrador de un proveedor. */
     brandContractors: "Gestión HSEA <accent>Contratistas</accent>",
+    tfsLogo: "Logotipo de TFS",
     appTitle: "Plataforma para Permisos de Trabajo",
     appDescription: "Permisos de trabajo y control de contratistas",
     loading: "Cargando…",
