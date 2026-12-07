@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useState, type ReactNode } from "react";
+import { useLocale, useTranslations } from "use-intl";
 import { secondaryButtonClass } from "@/components/administracion/estilos";
 import { get_jsa_selected_risk_ids, get_jsa_steps, jsaHazards, jsaInitialSteps, jsaMaxSteps } from "@/config/jsa";
+import { get_hazard_name, get_risk_text } from "@/config/mensajes/peligros_jsa";
 import type { WorkPermit } from "@/domain/permisos";
 import { SectionCard } from "./SectionCard";
 import { JsaStepFields } from "./JsaStepFields";
@@ -15,6 +17,8 @@ const noHazards: string[] = [];
  * cualquier paso se marcan solos en la lista, y al llenar todos los pasos se pueden agregar más.
  */
 export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; initialPermit?: WorkPermit | null }) {
+  const t = useTranslations("jsa.analysis");
+  const locale = useLocale();
   const initialSteps = initialPermit ? get_jsa_steps(initialPermit) : [];
   const initialStepCount = Math.max(jsaInitialSteps, initialSteps.length);
   const initialStepHazards = Object.fromEntries(initialSteps.map((step) => [step.number, step.hazards.split(/[,\s]+/).filter(Boolean)]));
@@ -49,8 +53,8 @@ export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; init
     <>
       <SectionCard
         step={3}
-        title="Análisis del trabajo"
-        description={`Divide la tarea en pasos secuenciales hasta su conclusión (el formato trae ${jsaInitialSteps}; al llenarlos todos puedes agregar más). En "N° de peligro" elige los riesgos que aplican al paso: se marcan solos en la lista de peligros de abajo. Riesgo = P × S. Deja vacías las filas que no uses.`}
+        title={t("title")}
+        description={t("description", { initialSteps: jsaInitialSteps })}
       >
         <div className="space-y-3">
           {Array.from({ length: stepCount }, (_, index) => (
@@ -70,25 +74,25 @@ export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; init
             onClick={() => set_step_count((current) => Math.min(current + 1, jsaMaxSteps))}
             className={`${secondaryButtonClass} mt-4`}
           >
-            + Agregar paso adicional
+            {t("addStep")}
           </button>
         )}
         {stepCount >= jsaMaxSteps && (
-          <p className="mt-3 text-sm text-neutral-dark">Se alcanzó el máximo de {jsaMaxSteps} pasos.</p>
+          <p className="mt-3 text-sm text-neutral-dark">{t("maxSteps", { max: jsaMaxSteps })}</p>
         )}
         {legend}
       </SectionCard>
 
       <SectionCard
         step={4}
-        title="Peligros y riesgos relacionados con el trabajo"
-        description="Los peligros elegidos en los pasos se marcan automáticamente; marca aquí cualquier otro que aplique al trabajo."
+        title={t("hazardsTitle")}
+        description={t("hazardsDescription")}
       >
-        <div className="max-h-[32rem] space-y-4 overflow-y-auto rounded-xl border border-neutral-light p-4" tabIndex={0} role="group" aria-label="Lista de peligros y riesgos">
+        <div className="max-h-[32rem] space-y-4 overflow-y-auto rounded-xl border border-neutral-light p-4" tabIndex={0} role="group" aria-label={t("hazardsListLabel")}>
           {jsaHazards.map((hazard) => (
             <div key={hazard.number} className="text-sm">
               <h3 className="font-bold text-brand-navy">
-                {hazard.number}. {hazard.name}
+                {hazard.number}. {get_hazard_name(hazard, locale)}
               </h3>
               {hazard.risks.map((risk) => {
                 const fromStep = stepRisks.has(risk.id);
@@ -103,8 +107,8 @@ export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; init
                       className="mt-0.5 h-4 w-4 shrink-0"
                     />
                     <span>
-                      <strong>{risk.id}</strong> {risk.text}
-                      {fromStep && <em className="ml-1 text-xs text-neutral-dark">(elegido en un paso)</em>}
+                      <strong>{risk.id}</strong> {get_risk_text(risk, locale)}
+                      {fromStep && <em className="ml-1 text-xs text-neutral-dark">{t("fromStep")}</em>}
                     </span>
                   </label>
                 );

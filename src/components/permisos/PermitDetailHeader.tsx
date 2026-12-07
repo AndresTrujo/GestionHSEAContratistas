@@ -1,4 +1,7 @@
+"use client";
+
 import type { ReactNode } from "react";
+import { useTranslations } from "use-intl";
 import { PermitStatusBadge } from "@/components/permisos/PermitStatusBadge";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { PermitStatus } from "@/domain/permisos";
@@ -14,10 +17,11 @@ interface PermitDetailHeaderProps {
 
 /** Encabezado del detalle de un permiso: folio, tipo y formato, estado y, debajo, avisos como la vigencia. */
 export function PermitDetailHeader({ folio, typeName, formCode, status, children }: PermitDetailHeaderProps) {
+  const t = useTranslations("permits");
   return (
     <>
       <PageHeader
-        title={`Folio ${folio}`}
+        title={t("folio", { folio })}
         subtitle={typeName}
         eyebrow={
           <>

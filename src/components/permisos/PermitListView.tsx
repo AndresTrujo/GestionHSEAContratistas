@@ -7,6 +7,7 @@ import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
 import type { WorkPermit } from "@/domain/permisos";
 import type { PermitFilters as Filters } from "@/lib/permisos/busqueda";
+import { get_translator } from "@/lib/idioma/idioma";
 
 export interface PermitColumn {
   header: string;
@@ -34,7 +35,7 @@ interface PermitListViewProps {
  * Listado de permisos de un tipo: encabezado con el botón de nuevo, filtros, resumen por estado y la lista
  * (tabla en pantallas medianas y grandes, tarjetas en celular). Cada tipo solo aporta sus columnas.
  */
-export function PermitListView({
+export async function PermitListView({
   slug,
   breadcrumbLabel,
   title,
@@ -43,25 +44,26 @@ export function PermitListView({
   filters,
   permits,
   columns,
-  emptyText = "No hay permisos que coincidan con el filtro.",
+  emptyText,
   showClosed = true,
 }: PermitListViewProps) {
+  const t = await get_translator();
   const pending = permits.filter((permit) => permit.status === "submitted").length;
   const approved = permits.filter((permit) => permit.status === "approved").length;
   const closed = permits.filter((permit) => permit.status === "closed").length;
   const summary = [
-    { label: "Permisos", value: permits.length, accent: "border-t-brand-navy" },
-    { label: "Pendientes de firmas", value: pending, accent: "border-t-brand-cyan" },
-    { label: "Autorizados", value: approved, accent: "border-t-brand-green" },
-    ...(showClosed ? [{ label: "Cerrados", value: closed, accent: "border-t-neutral-dark" }] : []),
+    { label: t("permits.list.total"), value: permits.length, accent: "border-t-brand-navy" },
+    { label: t("permits.list.pending"), value: pending, accent: "border-t-brand-cyan" },
+    { label: t("permits.list.approved"), value: approved, accent: "border-t-brand-green" },
+    ...(showClosed ? [{ label: t("permits.list.closed"), value: closed, accent: "border-t-neutral-dark" }] : []),
   ];
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
           { label: breadcrumbLabel },
         ]}
       />
@@ -91,7 +93,7 @@ export function PermitListView({
       </ul>
 
       {permits.length === 0 ? (
-        <p className="rounded-xl border border-neutral-light bg-white p-6 text-center text-neutral-dark shadow-sm">{emptyText}</p>
+        <p className="rounded-xl border border-neutral-light bg-white p-6 text-center text-neutral-dark shadow-sm">{emptyText ?? t("permits.list.empty")}</p>
       ) : (
         <>
           {/* Celulares: una tarjeta por permiso. */}
@@ -122,13 +124,13 @@ export function PermitListView({
               <caption className="sr-only">{title}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={thClass}>Folio</th>
+                  <th scope="col" className={thClass}>{t("permits.list.folio")}</th>
                   {columns.map((column) => (
                     <th key={column.header} scope="col" className={thClass}>
                       {column.header}
                     </th>
                   ))}
-                  <th scope="col" className={thClass}>Estado</th>
+                  <th scope="col" className={thClass}>{t("permits.list.status")}</th>
                 </tr>
               </thead>
               <tbody>

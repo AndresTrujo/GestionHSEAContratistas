@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
 import { TfsEmployeePicker } from "./TfsEmployeePicker";
@@ -17,6 +18,7 @@ interface ParticipantFieldsProps {
 
 /** Muestra seis participantes inicialmente y agrega dos espacios al completar todos los visibles. */
 export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false }: ParticipantFieldsProps) {
+  const t = useTranslations("permits.participants");
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
   const [providerId, set_provider_id] = useState(initialProvider);
   const [visibleCount, set_visible_count] = useState(Math.min(maxParticipants, 100 - startPosition));
@@ -49,9 +51,9 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
         <input type="hidden" name="providerId" value={providerId} />
       ) : (
         <label className="mb-4 block max-w-xl">
-          <span className={labelClass}>¿Participan colaboradores de un contratista?</span>
+          <span className={labelClass}>{t("contractorQuestion")}</span>
           <select name="providerId" value={providerId} onChange={(event) => { set_provider_id(event.target.value); set_filled({}); set_removed({}); }} className={inputClass}>
-            <option value="">No (personal TFS)</option>
+            <option value="">{t("noContractor")}</option>
             {options.providers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
         </label>
@@ -60,14 +62,14 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
       <div className="grid gap-4 sm:grid-cols-2">
         {activePositions.map((position, index) => {
           const isRequired = requireParticipant && index === 0;
-          const label = `Participante ${position}${isRequired ? " (obligatorio)" : ""}`;
+          const label = isRequired ? t("participantRequired", { position }) : t("participant", { position });
           const removeButton = (
             <button
               type="button"
               onClick={() => remove_position(position)}
               disabled={!canRemove}
-              aria-label={`Eliminar participante ${position}`}
-              title={canRemove ? "Eliminar participante" : "Debe haber al menos un participante"}
+              aria-label={t("remove", { position })}
+              title={canRemove ? t("removeTitle") : t("atLeastOne")}
               className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-lg border border-red-600/60 px-3 text-red-700 transition hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-10 sm:min-w-10"
             >
               <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -82,11 +84,11 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
                 <div className="min-w-0 flex-1">
                   {provider ? (
                     <select id={`participante-${position}`} name={`participantStaff${position}`} defaultValue="" required={isRequired} onChange={(event) => update_position(position, event.target.value)} className={inputClass}>
-                      <option value="">Elige un colaborador de {provider.name}</option>
+                      <option value="">{t("chooseWorker", { provider: provider.name })}</option>
                       {provider.staff.map((member) => (
                         <option key={member.id} value={member.id} disabled={member.semaphore !== "VERDE"}>
                           {member.name}
-                          {member.semaphore !== "VERDE" ? ` — semáforo ${member.semaphore ? member.semaphore.toLowerCase() : "sin datos"}` : ""}
+                          {member.semaphore !== "VERDE" ? ` — ${t("semaphore", { color: member.semaphore ?? "none" })}` : ""}
                         </option>
                       ))}
                     </select>
@@ -100,7 +102,7 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
           );
         })}
       </div>
-      <p className="mt-3 text-xs text-neutral-dark">Al completar todos los espacios disponibles se agregarán automáticamente dos más. Máximo 100 participantes.</p>
+      <p className="mt-3 text-xs text-neutral-dark">{t("autoAddHint")}</p>
     </div>
   );
 }

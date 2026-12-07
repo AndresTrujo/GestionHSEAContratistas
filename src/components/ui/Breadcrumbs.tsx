@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { useTranslations } from "use-intl";
 
 export interface BreadcrumbItem {
   label: string;
@@ -6,8 +9,9 @@ export interface BreadcrumbItem {
 }
 
 export function Breadcrumbs({ items }: { items: BreadcrumbItem[] }) {
+  const t = useTranslations("breadcrumbs");
   return (
-    <nav aria-label="Ruta de navegación" className="mb-4 text-sm text-neutral-dark">
+    <nav aria-label={t("label")} className="mb-4 text-sm text-neutral-dark">
       <ol className="flex flex-wrap items-center gap-x-2 gap-y-1">
         {items.map((item, index) => (
           <li key={`${item.label}-${index}`} className="flex items-center gap-2">

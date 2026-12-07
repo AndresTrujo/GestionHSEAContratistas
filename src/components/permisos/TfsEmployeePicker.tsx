@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass } from "@/components/administracion/estilos";
 import { search_tfs_employees } from "@/lib/permisos/busqueda_empleados";
 import type { TfsEmployeeOption } from "@/lib/permisos/ejecutantes";
@@ -24,6 +25,7 @@ const debounceMs = 300;
  * La búsqueda se hace en el servidor (solo viajan las coincidencias) y envía el número elegido en un campo oculto.
  */
 export function TfsEmployeePicker({ name, required = false, id, on_value_change }: TfsEmployeePickerProps) {
+  const t = useTranslations("permits.employeePicker");
   const [open, set_open] = useState(false);
   const [query, set_query] = useState("");
   const [results, set_results] = useState<TfsEmployeeOption[]>([]);
@@ -70,7 +72,7 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
           readOnly
           required={required}
           value={selected ? `${selected.name} · ${selected.job} (${selected.employeeNumber})` : ""}
-          placeholder="Elige un empleado TFS"
+          placeholder={t("placeholder")}
           onClick={() => set_open((current) => !current)}
           className={`${inputClass} cursor-pointer`}
         />
@@ -78,7 +80,7 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
           <button
             type="button"
             onClick={() => choose(null)}
-            aria-label="Quitar empleado"
+            aria-label={t("clear")}
             className={`${iconButtonClass} border-neutral-dark/60 text-neutral-dark hover:bg-neutral-light/40`}
           >
             ×
@@ -87,7 +89,7 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
         <button
           type="button"
           onClick={() => set_open((current) => !current)}
-          aria-label="Buscar empleado por nombre o número"
+          aria-label={t("open")}
           aria-expanded={open}
           className={`${iconButtonClass} border-brand-navy text-brand-navy hover:bg-neutral-light/40`}
         >
@@ -113,17 +115,17 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
               // Enter dentro del buscador no debe enviar el formulario.
               if (event.key === "Enter") event.preventDefault();
             }}
-            placeholder="Buscar por nombre o número de empleado"
-            aria-label="Buscar por nombre o número de empleado"
+            placeholder={t("search")}
+            aria-label={t("search")}
             className={inputClass}
           />
           <ul className="mt-2 max-h-60 overflow-y-auto text-sm">
             {!canSearch ? (
-              <li className="px-2 py-2 text-neutral-dark">Escribe al menos {minQueryLength} caracteres.</li>
+              <li className="px-2 py-2 text-neutral-dark">{t("minChars", { count: minQueryLength })}</li>
             ) : searching ? (
-              <li className="px-2 py-2 text-neutral-dark">Buscando…</li>
+              <li className="px-2 py-2 text-neutral-dark">{t("searching")}</li>
             ) : results.length === 0 ? (
-              <li className="px-2 py-2 text-neutral-dark">Sin resultados.</li>
+              <li className="px-2 py-2 text-neutral-dark">{t("noResults")}</li>
             ) : (
               results.map((employee) => (
                 <li key={employee.employeeNumber}>
