@@ -57,6 +57,8 @@ export const en: Messages = {
     scanDescription: "Scan a worker's QR code to record their entry or exit.",
     accessQrTitle: "Access QR",
     accessQrDescription: "Show your QR code to enter the plant.",
+    jsaTitle: "JSA",
+    jsaDescription: "Job safety analysis: steps, hazards and controls.",
   },
   login: {
     platform: "HSEA Platform",

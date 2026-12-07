@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { ModuleCard } from "@/components/ui/ModuleCard";
 import { ModuleIcon } from "@/components/ui/ModuleIcon";
-import { appModules, is_module_visible } from "@/config/modulos";
+import { appModules, find_module, is_module_visible } from "@/config/modulos";
 import { is_hsea_department_employee } from "@/lib/auth/departamento";
 import { get_session } from "@/lib/auth/sesion";
 import { get_translator } from "@/lib/idioma/idioma";
@@ -13,6 +13,9 @@ export default async function IndexPage() {
 
   const visibleModules = appModules.filter((appModule) => is_module_visible(appModule, session));
   const firstName = session.name.split(" ")[0] ?? session.name;
+  // Acceso directo al JSA: empleados TFS y colaboradores de proveedor (no administradores), igual que el módulo de permisos.
+  const permitsModule = find_module("permisos-trabajo");
+  const showJsa = permitsModule !== undefined && is_module_visible(permitsModule, session);
   // Colaborador de proveedor con su registro ligado: acceso directo a su QR de entrada a planta.
   const accessHref =
     session.kind === "USUARIO_PROVEEDOR" && !session.isAdministrator && session.providerEmployeeId !== null
@@ -38,7 +41,7 @@ export default async function IndexPage() {
           strong: (chunks) => <strong className="text-brand-navy">{chunks}</strong>,
         })}
       </p>
-      {visibleModules.length === 0 && !accessHref && !canScan && pendingCount === null ? (
+      {visibleModules.length === 0 && !showJsa && !accessHref && !canScan && pendingCount === null ? (
         <p className="rounded-xl border border-neutral-light bg-white p-5 text-neutral-dark">
           {t("home.noModules")}
         </p>
@@ -63,6 +66,14 @@ export default async function IndexPage() {
               icon={<ModuleIcon slug={appModule.slug} />}
             />
           ))}
+          {showJsa && (
+            <ModuleCard
+              title={t("home.jsaTitle")}
+              description={t("home.jsaDescription")}
+              href="/permisos-trabajo/analisis-seguridad-jsa"
+              icon={<ModuleIcon slug="jsa" />}
+            />
+          )}
           {canScan && (
             <ModuleCard
               title={t("home.scanTitle")}
