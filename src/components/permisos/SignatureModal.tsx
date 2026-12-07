@@ -2,6 +2,7 @@
 
 import { SubmitButton } from "@/components/ui/SubmitButton";
 import { useRef, useState } from "react";
+import { useTranslations } from "use-intl";
 import type { PointerEvent, ReactNode } from "react";
 import { primaryButtonClass, secondaryButtonClass } from "@/components/administracion/estilos";
 
@@ -22,9 +23,10 @@ export function SignatureModal({
   permitId,
   signatureKey,
   label,
-  buttonLabel = "Firmar",
+  buttonLabel,
   children,
 }: SignatureModalProps) {
+  const t = useTranslations("signature");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
@@ -99,7 +101,7 @@ export function SignatureModal({
         onClick={open_modal}
         className="inline-flex min-h-11 w-full items-center justify-center rounded-lg bg-brand-navy px-3 text-sm font-bold text-white transition hover:bg-brand-navy-alt sm:min-h-10"
       >
-        {buttonLabel}
+        {buttonLabel ?? t("sign")}
       </button>
 
       <dialog
@@ -111,7 +113,7 @@ export function SignatureModal({
           <input type="hidden" name="key" value={signatureKey} />
           <input ref={imageInputRef} type="hidden" name="signatureImage" />
 
-          <h2 className="mb-1 text-2xl uppercase">Firma digital</h2>
+          <h2 className="mb-1 text-2xl uppercase">{t("modalTitle")}</h2>
           <p className="mb-3 text-sm text-neutral-dark">{label}</p>
 
           {children}
@@ -125,21 +127,21 @@ export function SignatureModal({
             onPointerUp={handle_pointer_up}
             onPointerCancel={handle_pointer_up}
             className="w-full touch-none rounded-lg border-2 border-dashed border-neutral-dark/60 bg-white"
-            aria-label="Área de firma"
+            aria-label={t("canvasLabel")}
           />
           <p className="mt-1 text-xs text-neutral-dark">
-            Dibuja tu firma dentro del recuadro.
+            {t("canvasHint")}
           </p>
 
           <div className="mt-4 flex flex-wrap justify-end gap-2">
             <button type="button" onClick={clear_canvas} className={secondaryButtonClass}>
-              Borrar
+              {t("clear")}
             </button>
             <button type="button" onClick={() => dialogRef.current?.close()} className={secondaryButtonClass}>
-              Cancelar
+              {t("cancel")}
             </button>
-            <SubmitButton disabled={!hasStrokes} className={primaryButtonClass} pendingLabel="Firmando…">
-              Confirmar firma
+            <SubmitButton disabled={!hasStrokes} className={primaryButtonClass} pendingLabel={t("signing")}>
+              {t("confirm")}
             </SubmitButton>
           </div>
         </form>

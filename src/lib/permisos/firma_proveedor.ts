@@ -25,7 +25,3 @@ export async function get_requester_provider_name(permit: WorkPermit): Promise<s
   const provider = await repositories.providers.get_provider(providerId);
   return provider?.name ?? null;
 }
-
-export function get_provider_only_message(providerName: string | null): string {
-  return `Este permiso lo solicitó un proveedor: solo un colaborador de ${providerName ?? "el proveedor"} tiene permitido firmar este campo.`;
-}

@@ -1,3 +1,4 @@
+import { es } from "@/config/mensajes/es";
 import type { ActorIdentity } from "@/domain/acceso";
 import type { ParticipantRef, Semaphore } from "@/domain/contratistas";
 import { workTypes, type WorkTypeCode } from "@/config/documentos_contratista";
@@ -34,13 +35,8 @@ export interface TfsEmployeeOption {
 
 /** Códigos de error (`?error=`) de la selección de ejecutantes y de participantes. */
 export const executorErrorMessages: Record<string, string> = {
-  participant_required: "El JSA debe conservar al menos un participante.",
-  participant_provider: "El proveedor elegido no existe o no está activo.",
-  participant_invalid: "Alguno de los participantes ligados no es un colaborador activo de ese proveedor (o está repetido).",
-  participant_not_green: "Solo pueden participar colaboradores con semáforo VERDE (documentos aprobados y vigentes).",
-  participant_employee: "Alguno de los números de empleado TFS de los participantes no existe o está inactivo.",
-  certifications:
-    "Algún colaborador de contratista no tiene las certificaciones (DC-3 aprobado) que exige el trabajo. Revisa a los participantes.",
+  // Errores de participantes: el texto vive en `mensajes` (`participantErrors`).
+  ...es.participantErrors,
   executor_provider: "El proveedor elegido no existe o no está activo.",
   executor_tfs: "Alguno de los empleados TFS elegidos no existe, está inactivo o está repetido.",
   executor_invalid: "Alguno de los ejecutantes no es un colaborador activo de ese proveedor.",

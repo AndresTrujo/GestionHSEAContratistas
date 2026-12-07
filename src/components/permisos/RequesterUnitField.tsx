@@ -1,5 +1,6 @@
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 import { get_current_requester_unit } from "@/lib/permisos/unidad_solicitante";
+import { get_translator } from "@/lib/idioma/idioma";
 
 interface RequesterUnitFieldProps {
   /** Nombre del campo en el formato (`company` o `department`, según el permiso). */
@@ -14,8 +15,9 @@ interface RequesterUnitFieldProps {
  */
 export async function RequesterUnitField({ name, initialValue }: RequesterUnitFieldProps) {
   const unit = await get_current_requester_unit();
+  const t = await get_translator();
   const id = `campo-${name}`;
-  const label = unit.kind === "COMPANY" ? "Compañía del solicitante" : "Departamento del solicitante";
+  const label = unit.kind === "COMPANY" ? t("permits.requesterUnit.company") : t("permits.requesterUnit.department");
   const options = initialValue && !unit.options.includes(initialValue) ? [...unit.options, initialValue] : unit.options;
 
   return (
@@ -26,7 +28,7 @@ export async function RequesterUnitField({ name, initialValue }: RequesterUnitFi
           <option key={option} value={option}>{option}</option>
         ))}
       </select>
-      <p className="mt-1 text-xs text-neutral-dark">Seleccionado según tu perfil.</p>
+      <p className="mt-1 text-xs text-neutral-dark">{t("permits.requesterUnit.hint")}</p>
     </div>
   );
 }

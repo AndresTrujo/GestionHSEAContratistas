@@ -6,14 +6,17 @@ import { is_next_approval_signature } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_session } from "@/lib/auth/sesion";
+import type { Locale } from "@/config/idiomas";
+import { appTimeZone } from "@/config/idiomas";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import {
-  get_provider_only_message,
   get_requester_provider_name,
   is_provider_only_signature,
 } from "@/lib/permisos/firma_proveedor";
 
-export function format_date_time(iso: string): string {
-  return new Intl.DateTimeFormat("es-MX", { timeZone: "America/Mexico_City", dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
+/** Fecha y hora corta en hora de CDMX, con el formato del idioma de la pantalla. */
+export function format_date_time(iso: string, locale: Locale = "es"): string {
+  return new Intl.DateTimeFormat(locale === "en" ? "en-US" : "es-MX", { timeZone: appTimeZone, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 }
 
 interface SignatureBoxProps {
@@ -46,6 +49,8 @@ export async function SignatureBox({
   modalFields,
   blockedMessage,
 }: SignatureBoxProps) {
+  const t = await get_translator();
+  const locale = await get_locale();
   const signature = permit.signatures.find((item) => item.key === signatureKey);
   const hasSignature = Boolean(signature);
   const legacyEmployee = signature && !signature.employeeName && !signature.employeeNumber.startsWith("P-")
@@ -82,7 +87,7 @@ export async function SignatureBox({
                   : "bg-neutral-light/30 text-neutral-dark ring-neutral-dark/40"
           }`}
         >
-          {hasSignature ? "✓ Firmado" : disabled ? "No requerida" : effectiveCanSign ? "Por firmar" : "Pendiente"}
+          {hasSignature ? t("signature.signed") : disabled ? t("signature.notRequired") : effectiveCanSign ? t("signature.toSign") : t("signature.pending")}
         </span>
       </p>
       {description && <p className="mb-2 text-xs text-neutral-dark">{description}</p>}
@@ -92,23 +97,23 @@ export async function SignatureBox({
             // eslint-disable-next-line @next/next/no-img-element -- data URL, no optimización
             <img
               src={signature.image}
-              alt={`Firma de ${signerName ?? signature.employeeNumber}`}
+              alt={t("signature.imageAlt", { name: signerName ?? signature.employeeNumber })}
               className="mb-2 h-16 w-full rounded-lg border border-neutral-light bg-white object-contain"
             />
           )}
-          <p className="text-brand-navy">Firmado por {signerName}</p>
-          <p className="text-xs text-neutral-dark">{format_date_time(signature.signedAt)}</p>
+          <p className="text-brand-navy">{t("signature.signedBy", { name: signerName ?? signature.employeeNumber })}</p>
+          <p className="text-xs text-neutral-dark">{format_date_time(signature.signedAt, locale)}</p>
         </div>
       )}
       {isReservedForProvider ? (
         <>
           <p className="mb-2 text-neutral-dark">
-            Firma reservada a un colaborador de {reservedProviderName ?? "el proveedor"}.
+            {t("signature.reservedFor", { provider: reservedProviderName ?? t("signature.theProvider") })}
           </p>
           <BlockedSignatureNotice
             label={label}
-            title="Firma reservada al proveedor"
-            message={get_provider_only_message(reservedProviderName)}
+            title={t("signature.reservedTitle")}
+            message={t("signature.reservedMessage", { provider: reservedProviderName ?? t("signature.theProvider") })}
           />
         </>
       ) : effectiveCanSign && !hasSignature ? (
@@ -122,10 +127,10 @@ export async function SignatureBox({
           {modalFields}
         </SignatureModal>
       ) : !hasSignature && disabled ? (
-        <p className="text-neutral-dark">Esta firma no es necesaria para autorizar el permiso.</p>
+        <p className="text-neutral-dark">{t("signature.notNeeded")}</p>
       ) : !hasSignature && !effectiveCanSign ? (
         <>
-          <p className={`text-neutral-dark ${blockedMessage ? "mb-2" : ""}`}>Aún no se puede firmar.</p>
+          <p className={`text-neutral-dark ${blockedMessage ? "mb-2" : ""}`}>{t("signature.notYet")}</p>
           {blockedMessage && <BlockedSignatureNotice label={label} message={blockedMessage} />}
         </>
       ) : null}

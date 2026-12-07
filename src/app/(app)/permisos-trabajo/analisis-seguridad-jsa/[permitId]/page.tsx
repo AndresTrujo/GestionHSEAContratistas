@@ -21,12 +21,14 @@ import {
   jsaEnvironmental,
   jsaHazards,
   jsaPermitQuestions,
-  jsaSelfApprovalSkippedLabel,
   jsaSlug,
 } from "@/config/jsa";
+import { es } from "@/config/mensajes/es";
+import { get_hazard_name, get_risk_text } from "@/config/mensajes/peligros_jsa";
+import { get_locale, get_translator } from "@/lib/idioma/idioma";
+import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { signErrorMessages } from "@/lib/permisos/mensajes_firma";
 import { can_access_permit, can_edit_permit, require_permit_actor } from "@/lib/permisos/actor";
 import { sign_jsa } from "@/lib/permisos/jsa_acciones";
 
@@ -35,29 +37,11 @@ interface JsaDetailPageProps {
   searchParams: Promise<{ error?: string }>;
 }
 
-/** Explicación que se muestra al intentar firmar una aprobación antes de que se cumplan las firmas previas. */
-const blockedMessages: Record<string, string> = {
-  operational_manager: "Es necesario que todos los participantes y el responsable de la tarea firmen antes.",
-  hsea: "Es necesario que todos los participantes, el responsable de tarea y el responsable de área firmen antes.",
-};
-
-/** Mensajes de la firma del responsable del trabajo cuando el JSA lo autoriza Field Service. */
-const selfApprovalPendingMessage = "Es necesario que todos los participantes firmen antes de autorizar el JSA.";
-const selfApprovalOwnerMessage = "Este JSA lo autoriza Field Service: solo quien lo elaboró puede firmar como responsable del trabajo.";
-
-const errorMessages: Record<string, string> = {
-  ...signErrorMessages,
-  participant_remove_role: "Solo el Supervisor HSEA y el Administrador HSEA pueden eliminar participantes.",
-  participant_not_you:
-    "Este participante está ligado a otra persona: solo ella (o un usuario de su proveedor, si es colaborador de un contratista) puede firmar por él.",
-  signature: "La firma no es válida; dibújala de nuevo.",
-  order: "Debes esperar a que firmen los participantes y el responsable anterior.",
-  self_approval_owner: selfApprovalOwnerMessage,
-};
-
 export default async function JsaDetailPage({ params, searchParams }: JsaDetailPageProps) {
   const { permitId } = await params;
   const { error } = await searchParams;
+  const t = await get_translator();
+  const locale = await get_locale();
   const repositories = get_repositories();
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
@@ -82,34 +66,47 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
   const jsaPath = `/permisos-trabajo/${jsaSlug}`;
   const isSelfApproved = is_jsa_self_approved(permit);
   const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
+  // Los mensajes propios del JSA tienen prioridad sobre los generales de firma (p. ej. `order`).
+  const errorMessage = is_message_key(es.jsa.detail.errors, error)
+    ? t(`jsa.detail.errors.${error}`)
+    : error === "self_approval_owner"
+      ? t("jsa.detail.selfApprovalOwner")
+      : is_message_key(es.signErrors, error)
+        ? t(`signErrors.${error}`)
+        : undefined;
+  /** Explicación que se muestra al intentar firmar una aprobación antes de que se cumplan las firmas previas. */
+  const blockedMessages: Record<string, string> = {
+    operational_manager: t("jsa.detail.blockedOperationalManager"),
+    hsea: t("jsa.detail.blockedHsea"),
+  };
 
   return (
     <>
       <Breadcrumbs
         items={[
-          { label: "Inicio", href: "/inicio" },
-          { label: "Permisos de trabajo", href: "/permisos-trabajo" },
-          { label: "Análisis de seguridad (JSA)", href: `/permisos-trabajo/${jsaSlug}` },
+          { label: t("nav.home"), href: "/inicio" },
+          { label: t("permits.title"), href: "/permisos-trabajo" },
+          { label: t("jsa.breadcrumb"), href: `/permisos-trabajo/${jsaSlug}` },
           { label: String(permit.fields.folio) },
         ]}
       />
       <PermitDetailHeader
         folio={String(permit.fields.folio)}
-        typeName={permitType?.name ?? "Análisis de seguridad en el trabajo (JSA)"}
+        typeName={t(`permits.types.${jsaSlug}.name`)}
         formCode={permitType?.formCode}
         status={permit.status}
       >
         <div className="mb-5 flex flex-wrap items-center gap-3">
           {canEdit && (
             <a href={`${jsaPath}/nuevo?editar=${permit.id}`} className="inline-flex min-h-11 items-center rounded-xl border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-neutral-light/40">
-              Editar JSA
+              {t("jsa.detail.edit")}
             </a>
           )}
-          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label="Eliminar AST" />}
+          {actor.isAdmin === true && <DeletePermitButton permitId={permit.id} label={t("jsa.detail.delete")} />}
         </div>
         <p className="mb-5">
           <span className={`inline-block rounded px-2.5 py-1 text-sm font-bold ${maxLevel.className}`}>
-            Riesgo máximo {maxRisk} · {maxLevel.label}
+            {t("jsa.detail.maxRisk", { risk: maxRisk, level: t(`jsa.riskLevels.${maxLevel.key}.label`) })}
           </span>
         </p>
         <p className="mb-5">
@@ -117,60 +114,61 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
             href={`${jsaPath}/${permit.id}/pdf`}
             className="inline-flex min-h-11 items-center rounded-xl bg-brand-navy px-4 py-2 text-sm font-bold text-white hover:bg-brand-navy-alt focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-cyan"
           >
-            Descargar PDF
+            {t("jsa.detail.downloadPdf")}
           </a>
         </p>
-        {error && errorMessages[error] && <FormAlert>{errorMessages[error]}</FormAlert>}
+        {errorMessage && <FormAlert>{errorMessage}</FormAlert>}
         {maxRisk > 12 && (
           <p role="alert" className="mb-5 rounded-xl border border-red-800 bg-red-600 px-4 py-3 text-sm font-bold text-white">
-            {maxLevel.description}
+            {t(`jsa.riskLevels.${maxLevel.key}.description`)}
           </p>
         )}
       </PermitDetailHeader>
 
       <DetailCard
         items={[
-          { label: "Nombre del trabajo a ejecutar", value: String(permit.fields.jobName) },
-          { label: "Ubicación del área de trabajo", value: String(permit.fields.location) },
-          { label: "Departamento del área de trabajo", value: areaDepartment?.name ?? "No especificado" },
-          { label: "Departamento / compañía del solicitante", value: String(permit.fields.company) },
-          { label: "Fecha y hora", value: `${String(permit.fields.date)} · ${String(permit.fields.time)}` },
-          { label: "Registrado por", value: permit.requestedByEmployeeNumber },
+          { label: t("jsa.detail.jobName"), value: String(permit.fields.jobName) },
+          { label: t("jsa.detail.location"), value: String(permit.fields.location) },
+          { label: t("jsa.detail.areaDepartment"), value: areaDepartment?.name ?? t("permits.notSpecified") },
+          { label: t("jsa.detail.requesterUnit"), value: String(permit.fields.company) },
+          { label: t("jsa.detail.dateTime"), value: `${String(permit.fields.date)} · ${String(permit.fields.time)}` },
+          { label: t("jsa.detail.registeredBy"), value: permit.requestedByEmployeeNumber },
         ]}
       />
 
       <div className="mb-6">
-        <SectionCard title="¿Requiere permiso de trabajo?">
+        <SectionCard title={t("jsa.form.permitTitle")}>
           <p className="text-sm">
             {requiresPermit
               ? jsaPermitQuestions
                   .filter((question) => permit.fields[question.field] === "yes")
-                  .map((question) => question.label)
+                  .map((question) => t(`jsa.permitQuestions.${question.field}`))
                   .join(", ")
-              : "No requiere permiso de trabajo."}
+              : t("jsa.detail.noPermitRequired")}
           </p>
         </SectionCard>
       </div>
 
       <div className="mb-6">
-        <SectionCard title="Análisis del trabajo">
+        <SectionCard title={t("jsa.analysis.title")}>
           <div className="overflow-x-auto rounded-xl border border-neutral-light">
             <table className={tableClass}>
-              <caption className="sr-only">Análisis del trabajo</caption>
+              <caption className="sr-only">{t("jsa.analysis.title")}</caption>
               <thead>
                 <tr>
-                  <th scope="col" className={thClass}>No</th>
-                  <th scope="col" className={thClass}>Pasos del trabajo</th>
-                  <th scope="col" className={thClass}>N° peligro</th>
-                  <th scope="col" className={thClass}>Medidas de control</th>
-                  <th scope="col" className={thClass}>Probabilidad</th>
-                  <th scope="col" className={thClass}>Severidad</th>
-                  <th scope="col" className={thClass}>R</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableNumber")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableSteps")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableHazard")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableControls")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableProbability")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableSeverity")}</th>
+                  <th scope="col" className={thClass}>{t("jsa.detail.tableRisk")}</th>
                 </tr>
               </thead>
               <tbody>
                 {steps.map((step) => {
                   const level = get_risk_level(step.risk);
+                  const levelLabel = t(`jsa.riskLevels.${level.key}.label`);
                   return (
                     <tr key={step.number}>
                       <td className={`${tdClass} font-bold`}>{step.number}</td>
@@ -189,10 +187,10 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
                       </td>
                       <td className={tdClass}>
                         <span
-                          title={level.label}
+                          title={levelLabel}
                           className={`inline-block whitespace-nowrap rounded px-2 py-0.5 font-bold ${level.className}`}
                         >
-                          {step.risk} · {level.label}
+                          {step.risk} · {levelLabel}
                         </span>
                       </td>
                     </tr>
@@ -205,14 +203,14 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
       </div>
 
       {selectedRisks.length > 0 && (
-        <DisclosureCard title="Peligros y riesgos seleccionados">
+        <DisclosureCard title={t("jsa.detail.selectedRisks")}>
           <ul className="space-y-1 text-sm">
             {jsaHazards.flatMap((hazard) =>
               hazard.risks
                 .filter((risk) => selectedRisks.includes(risk.id))
                 .map((risk) => (
                   <li key={risk.id}>
-                    <strong>{risk.id}</strong> {hazard.name}: {risk.text}
+                    <strong>{risk.id}</strong> {get_hazard_name(hazard, locale)}: {get_risk_text(risk, locale)}
                   </li>
                 )),
             )}
@@ -223,30 +221,30 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
       <DetailCard
         items={[
           {
-            label: "Check list aplicables",
+            label: t("jsa.detail.checklists"),
             value:
               jsaChecklists
                 .filter((item) => selectedChecklists.includes(item.slug))
-                .map((item) => item.label)
-                .join(", ") || "Ninguno",
+                .map((item) => t(`jsa.checklists.${item.slug}`))
+                .join(", ") || t("jsa.detail.none"),
           },
           {
-            label: "Aspectos ambientales",
+            label: t("jsa.detail.environmental"),
             value:
               [
                 ...jsaEnvironmental
                   .filter((item) => selectedEnvironmental.includes(item.slug))
-                  .map((item) => item.label),
-                ...(permit.fields.environmentalOther ? [`Otro: ${String(permit.fields.environmentalOther)}`] : []),
-              ].join(", ") || "Ninguno",
+                  .map((item) => t(`jsa.environmental.${item.slug}`)),
+                ...(permit.fields.environmentalOther ? [t("jsa.detail.otherValue", { value: String(permit.fields.environmentalOther) })] : []),
+              ].join(", ") || t("jsa.detail.none"),
           },
         ]}
       />
 
       <div className="mb-6">
         <SectionCard
-          title="Personal que participa en el análisis"
-          description="Cada participante debe contar con su firma en el análisis de seguridad."
+          title={t("jsa.detail.participantsTitle")}
+          description={t("jsa.detail.participantsDescription")}
         >
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
             {participants.map((participant) => (
@@ -262,13 +260,19 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
           </div>
           {removedParticipants.length > 0 && (
             <div className="mt-4 text-xs text-neutral-dark">
-              <p className="font-bold">Participantes eliminados (se conservan como evidencia)</p>
+              <p className="font-bold">{t("jsa.detail.removedTitle")}</p>
               <ul className="mt-1 space-y-1">
                 {removedParticipants.map((participant) => {
                   const signed = permit.signatures.some((signature) => signature.key === get_participant_key(participant.position));
                   return (
                     <li key={participant.position}>
-                      #{participant.position} · {participant.name} · {participant.company} · eliminado el {format_date_time(participant.removedAt ?? "")}{signed ? " · había firmado" : ""}
+                      {t("jsa.detail.removedItem", {
+                        position: participant.position,
+                        name: participant.name,
+                        company: participant.company,
+                        date: format_date_time(participant.removedAt ?? "", locale),
+                      })}
+                      {signed ? t("jsa.detail.hadSigned") : ""}
                     </li>
                   );
                 })}
@@ -279,12 +283,10 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
       </div>
 
       <div className="mb-6">
-        <SectionCard title="Aprobaciones">
+        <SectionCard title={t("jsa.detail.approvalsTitle")}>
           {isSelfApproved && (
             <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
-              <strong>Autorización Field Service.</strong> Este JSA lo elaboró personal de Field Service: queda autorizado
-              con la firma de quien lo elaboró como responsable del trabajo, una vez que firmen todos los participantes.
-              No requiere las firmas del responsable del área ni de HSE.
+              {t.rich("jsa.detail.selfApprovalNotice", { strong: (chunks) => <strong>{chunks}</strong> })}
             </p>
           )}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -297,12 +299,12 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
                   action={sign_jsa}
                   permit={permit}
                   signatureKey={item.key}
-                  label={item.label}
-                  description={isSkipped ? jsaSelfApprovalSkippedLabel : item.help}
+                  label={t(`jsa.approvals.${item.key}.label`)}
+                  description={isSkipped ? t("jsa.selfApprovalSkipped") : t(`jsa.approvals.${item.key}.help`) || undefined}
                   canSign={permit.status === "submitted" && (!isSelfApproval || isAuthor)}
                   disabled={isSkipped}
                   blockedMessage={
-                    isSelfApproval ? (isAuthor ? selfApprovalPendingMessage : selfApprovalOwnerMessage) : blockedMessages[item.key]
+                    isSelfApproval ? (isAuthor ? t("jsa.detail.selfApprovalPending") : t("jsa.detail.selfApprovalOwner")) : blockedMessages[item.key]
                   }
                 />
               );
@@ -311,14 +313,14 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
         </SectionCard>
       </div>
 
-      <SectionCard title="Historial">
+      <SectionCard title={t("jsa.detail.historyTitle")}>
         <ol className="space-y-2 border-l-2 border-neutral-light pl-4 text-sm">
           {events.map((event) => (
             <li key={event.id}>
               <span className="font-bold">{String(event.details.event ?? event.action)}</span>
               {event.details.key ? ` (${String(event.details.key)})` : ""}
               <span className="block text-xs text-neutral-dark">
-                {format_date_time(event.occurredAt)} · {event.actorId}
+                {format_date_time(event.occurredAt, locale)} · {event.actorId}
               </span>
             </li>
           ))}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
 
 interface AreaOption {
@@ -17,13 +18,14 @@ interface AreaSelectorProps {
 
 /** Departamento (obligatorio) y subdepartamento (opcional, de ese departamento). */
 export function AreaSelector({ departments, subdepartments, initialDepartmentId = null, initialSubdepartmentId = null }: AreaSelectorProps) {
+  const t = useTranslations("permits.area");
   const [departmentId, set_department_id] = useState(initialDepartmentId === null ? "" : String(initialDepartmentId));
   const options = subdepartments.filter((item) => String(item.departmentId) === departmentId);
 
   return (
     <>
       <div>
-        <label htmlFor="departmentId" className={labelClass}>Departamento del área de trabajo</label>
+        <label htmlFor="departmentId" className={labelClass}>{t("department")}</label>
         <select
           id="departmentId"
           name="departmentId"
@@ -32,16 +34,16 @@ export function AreaSelector({ departments, subdepartments, initialDepartmentId 
           onChange={(event) => set_department_id(event.target.value)}
           className={inputClass}
         >
-          <option value="">Elige…</option>
+          <option value="">{t("choose")}</option>
           {departments.map((item) => (
             <option key={item.id} value={item.id}>{item.name}</option>
           ))}
         </select>
       </div>
       <div>
-        <label htmlFor="subdepartmentId" className={labelClass}>Subdepartamento (si aplica)</label>
+        <label htmlFor="subdepartmentId" className={labelClass}>{t("subdepartment")}</label>
         <select id="subdepartmentId" name="subdepartmentId" defaultValue={initialSubdepartmentId === null ? "" : String(initialSubdepartmentId)} disabled={options.length === 0} className={`${inputClass} disabled:bg-neutral-light/20`} key={departmentId}>
-          <option value="">Todo el departamento</option>
+          <option value="">{t("wholeDepartment")}</option>
           {options.map((item) => (
             <option key={item.id} value={item.id}>{item.name}</option>
           ))}
