@@ -3,6 +3,7 @@ import { permisosAlturasCalientesEn } from "./permisos_alturas_calientes";
 import { permisosConfinadosStopCelularEn } from "./permisos_confinados_stop_celular";
 import { contratistasEn } from "./contratistas";
 import { administracionEn } from "./administracion";
+import { sinConexionEn } from "./sin_conexion";
 
 /** Textos de la interfaz en inglés. Mismas claves que `es.ts` (lo exige el tipo `Messages`). */
 export const en: Messages = {
@@ -560,4 +561,5 @@ export const en: Messages = {
   ...permisosConfinadosStopCelularEn,
   ...contratistasEn,
   ...administracionEn,
+  ...sinConexionEn,
 };

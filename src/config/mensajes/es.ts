@@ -2,6 +2,7 @@ import { permisosAlturasCalientesEs } from "./permisos_alturas_calientes";
 import { permisosConfinadosStopCelularEs } from "./permisos_confinados_stop_celular";
 import { contratistasEs } from "./contratistas";
 import { administracionEs } from "./administracion";
+import { sinConexionEs } from "./sin_conexion";
 
 /**
  * Textos de la interfaz en español (idioma base). Cada clave nueva se agrega aquí y en `en.ts`: el tipo
@@ -568,6 +569,7 @@ export const es = {
   ...permisosConfinadosStopCelularEs,
   ...contratistasEs,
   ...administracionEs,
+  ...sinConexionEs,
 };
 
 export type Messages = typeof es;

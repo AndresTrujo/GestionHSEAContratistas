@@ -13,6 +13,11 @@ interface TfsEmployeePickerProps {
   /** Id del campo visible, para asociarlo con su etiqueta. */
   id?: string;
   on_value_change?: (value: string) => void;
+  /**
+   * Fuente de la búsqueda. Por omisión consulta al servidor; sin conexión se inyecta una búsqueda sobre el
+   * paquete de datos descargado.
+   */
+  search?: (query: string) => Promise<TfsEmployeeOption[]>;
 }
 
 const iconButtonClass =
@@ -24,7 +29,7 @@ const debounceMs = 300;
  * Selector de empleados TFS con buscador: la lupa abre un panel donde se busca por nombre o número de empleado.
  * La búsqueda se hace en el servidor (solo viajan las coincidencias) y envía el número elegido en un campo oculto.
  */
-export function TfsEmployeePicker({ name, required = false, id, on_value_change }: TfsEmployeePickerProps) {
+export function TfsEmployeePicker({ name, required = false, id, on_value_change, search = search_tfs_employees }: TfsEmployeePickerProps) {
   const t = useTranslations("permits.employeePicker");
   const [open, set_open] = useState(false);
   const [query, set_query] = useState("");
@@ -41,7 +46,7 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
     const timer = setTimeout(async () => {
       set_searching(true);
       try {
-        const found = await search_tfs_employees(term);
+        const found = await search(term);
         if (!cancelled) set_results(found);
       } catch {
         if (!cancelled) set_results([]);
@@ -53,7 +58,7 @@ export function TfsEmployeePicker({ name, required = false, id, on_value_change 
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [term, canSearch]);
+  }, [term, canSearch, search]);
 
   function choose(employee: TfsEmployeeOption | null) {
     set_selected(employee);
