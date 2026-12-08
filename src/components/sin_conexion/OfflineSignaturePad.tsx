@@ -8,12 +8,14 @@ interface OfflineSignaturePadProps {
   /** Quién firma (se muestra en el modal). */
   label: string;
   buttonLabel: string;
+  /** Deshabilita el botón (p. ej. mientras faltan firmas previas). */
+  disabled?: boolean;
   /** Recibe el trazo como data URL PNG; si lanza, el modal sigue abierto. */
   on_confirm: (image: string) => Promise<void>;
 }
 
 /** Botón "Firmar" con un lienzo que no depende del servidor: entrega la imagen a quien lo usa. */
-export function OfflineSignaturePad({ label, buttonLabel, on_confirm }: OfflineSignaturePadProps) {
+export function OfflineSignaturePad({ label, buttonLabel, disabled = false, on_confirm }: OfflineSignaturePadProps) {
   const t = useTranslations("signature");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -87,7 +89,8 @@ export function OfflineSignaturePad({ label, buttonLabel, on_confirm }: OfflineS
       <button
         type="button"
         onClick={open_modal}
-        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-navy px-4 text-sm font-bold text-white transition hover:bg-brand-navy-alt"
+        disabled={disabled}
+        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-navy px-4 text-sm font-bold text-white transition hover:bg-brand-navy-alt disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10"
       >
         {buttonLabel}
       </button>

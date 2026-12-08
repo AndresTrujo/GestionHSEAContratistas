@@ -8,6 +8,7 @@ import { FormAlert } from "@/components/permisos/FormAlert";
 import { JsaAnalysis } from "@/components/permisos/JsaAnalysis";
 import { JsaChecklistsSection, JsaLegend, JsaPermitQuestions } from "@/components/permisos/JsaSecciones";
 import { ParticipantFields } from "@/components/permisos/ParticipantFields";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { PermitField } from "@/components/permisos/PermitField";
 import { SectionCard } from "@/components/permisos/SectionCard";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
@@ -140,6 +141,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
 
   return (
     <>
+      <PageHeader title={o("title")} subtitle={o("subtitle")} />
       {error && <FormAlert>{error}</FormAlert>}
       <form onSubmit={handle_submit} className="space-y-6" aria-busy={saving}>
         <SectionCard step={1} title={t("form.generalTitle")} description={t("form.generalDescription")}>
