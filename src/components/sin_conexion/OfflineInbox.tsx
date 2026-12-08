@@ -3,6 +3,7 @@
 import { useCallback, useContext, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
+import { jsaSlug } from "@/config/jsa";
 import { OfflineOwnerContext } from "./OfflineShell";
 import { get_offline_store, inboxChangedEvent } from "@/lib/sin_conexion/cliente/base_local";
 import type { CaptureStatus, OfflineCapture } from "@/lib/sin_conexion/cliente/estados";
@@ -23,6 +24,19 @@ const knownErrors = [
 
 function is_known_error(code: string): code is (typeof knownErrors)[number] {
   return (knownErrors as readonly string[]).includes(code);
+}
+
+const newPathBySlug: Record<string, string> = {
+  "trabajos-en-alturas": "/sin-conexion/alturas/nuevo",
+  "trabajos-calientes": "/sin-conexion/caliente/nuevo",
+  "espacios-confinados": "/sin-conexion/confinado/nuevo",
+};
+
+/** El JSA se corrige y reenvía; los demás permisos se capturan de nuevo (el rechazo se descarta). */
+function edit_href(capture: OfflineCapture): string {
+  return capture.permitTypeSlug === jsaSlug
+    ? `/sin-conexion/jsa/nuevo?editar=${encodeURIComponent(capture.clientId)}`
+    : (newPathBySlug[capture.permitTypeSlug] ?? "/sin-conexion");
 }
 
 const statusClass: Record<CaptureStatus, string> = {
@@ -66,6 +80,11 @@ export function OfflineInbox() {
     await load();
   };
 
+  const discard = async (clientId: string) => {
+    const store = await get_offline_store();
+    await store.delete_capture(clientId);
+  };
+
   const describe_error = (code: string): string => (is_known_error(code) ? t(`errors.${code}`) : t("errorGeneric", { code }));
 
   return (
@@ -104,9 +123,14 @@ export function OfflineInbox() {
                 </a>
               )}
               {capture.status === "rechazado" && (
-                <a className="mt-2 inline-block font-bold text-brand-navy underline" href={`/sin-conexion/jsa/nuevo?editar=${encodeURIComponent(capture.clientId)}`}>
-                  {t("editResend")}
-                </a>
+                <div className="mt-2 flex flex-wrap gap-4">
+                  <a className="font-bold text-brand-navy underline" href={edit_href(capture)}>
+                    {capture.permitTypeSlug === jsaSlug ? t("editResend") : t("captureAgain")}
+                  </a>
+                  <button type="button" className="font-bold text-brand-navy underline" onClick={() => void discard(capture.clientId)}>
+                    {t("discard")}
+                  </button>
+                </div>
               )}
             </li>
           ))}

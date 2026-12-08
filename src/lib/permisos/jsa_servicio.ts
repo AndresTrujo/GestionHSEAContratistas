@@ -16,6 +16,7 @@ import { read_permit_area } from "./area";
 import { find_jsa_certification_issues } from "./certificaciones_jsa";
 import { can_sign_participant, read_jsa_participants, register_jsa_participants } from "./ejecutantes";
 import { sign_step, type OfflineSignatureInfo } from "./firma";
+import type { OfflineCreateOptions } from "./captura_sin_conexion";
 import { parse_jsa_content } from "./jsa_contenido";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
@@ -32,17 +33,6 @@ export type CreateJsaResult =
   | { ok: true; permit: WorkPermit }
   /** `errorCode` es el mismo código que usa `?error=` en el formulario. */
   | { ok: false; errorCode: string };
-
-/** Datos de una captura hecha sin conexión que se está sincronizando. */
-export interface OfflineCreateOptions {
-  clientId: string;
-  deviceId: string;
-  capturedAt: string;
-  provisionalFolio: string | null;
-  dataVersion: string | null;
-  /** La hora del dispositivo difiere de la del servidor más de lo razonable. */
-  clockSkew: boolean;
-}
 
 export async function create_jsa_record(
   formData: FormData,

@@ -4,6 +4,15 @@ import type { EmployeeSession } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_actor_from_session } from "@/lib/permisos/actor";
 import { create_jsa_record, sign_jsa_record } from "@/lib/permisos/jsa_servicio";
+import { sign_permit_offline } from "@/lib/permisos/firma_sin_conexion";
+import { create_heights_record } from "@/lib/permisos/trabajos_alturas_servicio";
+import { create_hot_work_record } from "@/lib/permisos/trabajos_calientes_servicio";
+import { create_confined_record } from "@/lib/permisos/espacios_confinados_servicio";
+import { confinedSlug } from "@/config/espacios_confinados";
+import { heightsSlug } from "@/config/trabajos_alturas";
+import { hotWorkSlug } from "@/config/trabajos_calientes";
+import type { OfflineCreateOptions } from "@/lib/permisos/captura_sin_conexion";
+import type { PermitActor } from "@/lib/permisos/actor";
 import type { WorkPermit } from "@/domain/permisos";
 import { check_offline_grant } from "./autorizacion";
 import { compute_content_hash, entries_to_form_data, is_entries } from "./entradas";
@@ -13,6 +22,18 @@ import { offlineSchemaVersion, type CaptureEventOutcome, type CapturePayload, ty
 export const maxClockSkewMs = 24 * 60 * 60 * 1000;
 
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Permisos que se pueden capturar sin conexión (Field Service). */
+export const supportedSlugs: string[] = [jsaSlug, heightsSlug, hotWorkSlug, confinedSlug];
+
+type CreateOutcome = { ok: true; permit: WorkPermit } | { ok: false; errorCode: string };
+
+function create_permit_record(slug: string, formData: FormData, actor: PermitActor, offline: OfflineCreateOptions): Promise<CreateOutcome> {
+  if (slug === heightsSlug) return create_heights_record(formData, actor, offline);
+  if (slug === hotWorkSlug) return create_hot_work_record(formData, actor, offline);
+  if (slug === confinedSlug) return create_confined_record(formData, actor, offline);
+  return create_jsa_record(formData, actor, offline);
+}
 
 export type ParsedCapture = { ok: true; payload: CapturePayload } | { ok: false; errorCode: string };
 
@@ -30,7 +51,7 @@ export function parse_capture_payload(body: unknown): ParsedCapture {
   if (typeof offlineGrant !== "string" || offlineGrant.length > 2000) return { ok: false, errorCode: "invalid_payload" };
   if (!is_entries(entries) || entries.length > 5000) return { ok: false, errorCode: "invalid_payload" };
   if (!Array.isArray(events)) return { ok: false, errorCode: "invalid_payload" };
-  if (permitTypeSlug !== jsaSlug) return { ok: false, errorCode: "permit_type_unsupported" };
+  if (typeof permitTypeSlug !== "string" || !supportedSlugs.includes(permitTypeSlug)) return { ok: false, errorCode: "permit_type_unsupported" };
   return {
     ok: true,
     payload: {
@@ -80,7 +101,7 @@ export async function process_capture(session: EmployeeSession, payload: Capture
   // Una captura "del futuro" (reloj adelantado) no es creíble: se rechaza para que se corrija el reloj.
   if (new Date(payload.capturedAt).getTime() > now.getTime() + maxClockSkewMs) return { status: "rejected", errorCode: "clock_invalid" };
 
-  const created = await create_jsa_record(entries_to_form_data(payload.entries), get_actor_from_session(session), {
+  const created = await create_permit_record(payload.permitTypeSlug, entries_to_form_data(payload.entries), get_actor_from_session(session), {
     clientId: payload.clientId,
     deviceId: payload.deviceId,
     capturedAt: payload.capturedAt,
@@ -147,11 +168,14 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
       errorCode = "content_mismatch";
     } else {
       // Cada firma se revalida con las reglas del servidor (rol, autor, orden, una sola firma por apartado).
-      const signed = await sign_jsa_record(permit.id, event.key, event.image, actor, {
-        capturedAt: new Date(event.capturedAt).toISOString(),
-        capturedBy: session.employeeNumber,
-      });
-      if (!signed.ok) errorCode = signed.target === "detail" ? (signed.errorCode ?? "rejected") : "rejected";
+      const info = { capturedAt: new Date(event.capturedAt).toISOString(), capturedBy: session.employeeNumber };
+      if (permit.permitTypeSlug === jsaSlug) {
+        const signed = await sign_jsa_record(permit.id, event.key, event.image, actor, info);
+        if (!signed.ok) errorCode = signed.target === "detail" ? (signed.errorCode ?? "rejected") : "rejected";
+      } else {
+        const signed = await sign_permit_offline(permit.id, event.key, event.image, actor, info);
+        if (!signed.ok) errorCode = signed.errorCode;
+      }
     }
 
     await offlineEvents.append({

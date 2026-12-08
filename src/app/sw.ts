@@ -23,6 +23,19 @@ declare const self: ServiceWorkerGlobalScope;
 
 const offlineHomePath = "/sin-conexion";
 
+/**
+ * Las pantallas sin conexión son idénticas con cualquier `?query` (se resuelven en el cliente): se guardan y se
+ * buscan sin la query para que `/sin-conexion/firmar?captura=…` abra sin red.
+ */
+const ignoreSearchPlugin = {
+  // eslint-disable-next-line @typescript-eslint/naming-convention
+  cacheKeyWillBeUsed: async ({ request }: { request: Request }) => {
+    const url = new URL(request.url);
+    url.search = "";
+    return url.toString();
+  },
+};
+
 const serwist = new Serwist({
   precacheEntries: self.__SW_MANIFEST,
   skipWaiting: true,
@@ -31,12 +44,12 @@ const serwist = new Serwist({
   runtimeCaching: [
     {
       matcher: ({ request, url }) => request.mode === "navigate" && url.pathname.startsWith(offlineHomePath),
-      handler: new NetworkFirst({ cacheName: "paginas-sin-conexion", networkTimeoutSeconds: 4 }),
+      handler: new NetworkFirst({ cacheName: "paginas-sin-conexion", networkTimeoutSeconds: 4, plugins: [ignoreSearchPlugin] }),
     },
     {
       // Datos de React Server Components de las rutas sin conexión (por si se navega sin recarga completa).
       matcher: ({ request, url }) => request.headers.get("RSC") === "1" && url.pathname.startsWith(offlineHomePath),
-      handler: new NetworkFirst({ cacheName: "paginas-sin-conexion-rsc", networkTimeoutSeconds: 4 }),
+      handler: new NetworkFirst({ cacheName: "paginas-sin-conexion-rsc", networkTimeoutSeconds: 4, plugins: [ignoreSearchPlugin] }),
     },
     {
       matcher: ({ url }) => url.pathname.startsWith("/_next/static/"),
