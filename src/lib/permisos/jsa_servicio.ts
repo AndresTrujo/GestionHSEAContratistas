@@ -33,7 +33,22 @@ export type CreateJsaResult =
   /** `errorCode` es el mismo código que usa `?error=` en el formulario. */
   | { ok: false; errorCode: string };
 
-export async function create_jsa_record(formData: FormData, actor: PermitActor): Promise<CreateJsaResult> {
+/** Datos de una captura hecha sin conexión que se está sincronizando. */
+export interface OfflineCreateOptions {
+  clientId: string;
+  deviceId: string;
+  capturedAt: string;
+  provisionalFolio: string | null;
+  dataVersion: string | null;
+  /** La hora del dispositivo difiere de la del servidor más de lo razonable. */
+  clockSkew: boolean;
+}
+
+export async function create_jsa_record(
+  formData: FormData,
+  actor: PermitActor,
+  offline?: OfflineCreateOptions,
+): Promise<CreateJsaResult> {
   const employeeNumber = actor.actorId;
   const repositories = get_repositories();
 
@@ -45,7 +60,13 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
   const fields: WorkPermit["fields"] = { ...content.fields, company };
 
   // Respaldo del aviso del formulario: sin las certificaciones del trabajo no se crea el JSA.
-  if ((await find_jsa_certification_issues(formData, actor)).length > 0) return { ok: false, errorCode: "certifications" };
+  const certificationTrace = { relaxed: false };
+  const certificationIssues = await find_jsa_certification_issues(formData, actor, {
+    capturedAt: offline?.capturedAt,
+    trace: certificationTrace,
+  });
+  if (certificationIssues.length > 0) return { ok: false, errorCode: "certifications" };
+  if (certificationTrace.relaxed) fields.certificationChangedAfterCapture = true;
 
   const participants = await read_jsa_participants(formData, actor, jsaMaxParticipants);
   if (!participants.ok) return { ok: false, errorCode: participants.errorCode };
@@ -82,6 +103,18 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
     createdBy: employeeNumber,
     updatedAt: now,
     updatedBy: employeeNumber,
+    ...(offline
+      ? {
+          offline: {
+            clientId: offline.clientId,
+            deviceId: offline.deviceId,
+            capturedAt: offline.capturedAt,
+            syncedAt: now,
+            provisionalFolio: offline.provisionalFolio,
+            dataVersion: offline.dataVersion,
+          },
+        }
+      : {}),
   });
 
   await register_jsa_participants(permit.id, participants, actor);
@@ -92,7 +125,22 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: { folio: String(fields.folio), steps: content.stepCount, selfApprovalFise: selfApproval },
+    details: offline
+      ? {
+          folio: String(fields.folio),
+          steps: content.stepCount,
+          selfApprovalFise: selfApproval,
+          origin: "offline",
+          capturedAt: offline.capturedAt,
+          syncedAt: now,
+          deviceId: offline.deviceId,
+          clientId: offline.clientId,
+          provisionalFolio: offline.provisionalFolio,
+          dataVersion: offline.dataVersion,
+          clockSkew: offline.clockSkew,
+          certificationChangedAfterCapture: certificationTrace.relaxed,
+        }
+      : { folio: String(fields.folio), steps: content.stepCount, selfApprovalFise: selfApproval },
   });
   notify_permit_created(permit, employeeNumber);
   return { ok: true, permit };

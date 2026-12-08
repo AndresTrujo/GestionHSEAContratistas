@@ -24,7 +24,13 @@ const statusText: Record<RequirementStatus, string> = {
  * cada colaborador de contratista elegido como participante: debe tener declarado ese trabajo y su DC-3 aprobado y
  * vigente. Devuelve a quienes no cumplen (lista vacía = todo en orden). Sin contratista o sin permisos, no hay nada que validar.
  */
-export async function find_jsa_certification_issues(formData: FormData, actor: PermitActor): Promise<CertificationIssue[]> {
+export async function find_jsa_certification_issues(
+  formData: FormData,
+  actor: PermitActor,
+  options: { capturedAt?: string; trace?: { relaxed: boolean } } = {},
+): Promise<CertificationIssue[]> {
+  // Captura sin conexión (D10): un DC-3 vencido hoy pero vigente el día de la captura cuenta como válido.
+  const captureDay = options.capturedAt?.slice(0, 10) ?? null;
   const required: WorkTypeCode[] = [];
   for (const question of jsaPermitQuestions) {
     const workType = jsaPermitWorkTypes[question.field];
@@ -58,6 +64,10 @@ export async function find_jsa_certification_issues(formData: FormData, actor: P
       if (!type) continue;
       const requirement = requirements.find((item) => item.documentTypeCode === type.code);
       if (requirement?.status === "APROBADO") continue;
+      if (captureDay && requirement?.status === "VENCIDO" && requirement.validUntil !== null && requirement.validUntil >= captureDay) {
+        if (options.trace) options.trace.relaxed = true;
+        continue;
+      }
       missing.push(`${type.label}: ${requirement ? statusText[requirement.status] : "el trabajo no está declarado en su perfil"}`);
     }
     if (missing.length > 0) {
