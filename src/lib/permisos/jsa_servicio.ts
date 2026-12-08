@@ -15,7 +15,7 @@ import { can_access_permit, can_sign_key, type PermitActor } from "./actor";
 import { read_permit_area } from "./area";
 import { find_jsa_certification_issues } from "./certificaciones_jsa";
 import { can_sign_participant, read_jsa_participants, register_jsa_participants } from "./ejecutantes";
-import { sign_step } from "./firma";
+import { sign_step, type OfflineSignatureInfo } from "./firma";
 import { parse_jsa_content } from "./jsa_contenido";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
@@ -159,6 +159,7 @@ export async function sign_jsa_record(
   key: string,
   image: string,
   actor: PermitActor,
+  offline?: OfflineSignatureInfo,
 ): Promise<SignJsaResult> {
   const employeeNumber = actor.actorId;
   const repositories = get_repositories();
@@ -196,7 +197,7 @@ export async function sign_jsa_record(
 
   if (!image.startsWith(pngDataUrlPrefix) || image.length > maxSignatureLength) return back("signature");
 
-  const attempt = await sign_step(actor, permit, key, image);
+  const attempt = await sign_step(actor, permit, key, image, offline);
   if (!attempt.ok) return back(attempt.errorCode);
   const now = new Date().toISOString();
   const signatures = [...permit.signatures, attempt.signature];
@@ -219,7 +220,13 @@ export async function sign_jsa_record(
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: isSelfApproval ? { event: "sign", key, status, selfApprovalFise: true } : { event: "sign", key, status },
+    details: {
+      event: "sign",
+      key,
+      status,
+      ...(isSelfApproval ? { selfApprovalFise: true } : {}),
+      ...(offline ? { origin: "offline", capturedAt: offline.capturedAt, capturedBy: offline.capturedBy } : {}),
+    },
   });
 
   notify_permit_signed(permit, updated, key, employeeNumber);

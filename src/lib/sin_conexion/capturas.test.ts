@@ -9,6 +9,7 @@ vi.mock("@/lib/notificaciones/avisos", () => ({ notify_permit_created: () => und
 import type { EmployeeSession } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { create_offline_grant } from "./autorizacion";
+import { compute_content_hash } from "./entradas";
 import { parse_capture_payload, process_capture } from "./capturas";
 import { offlineSchemaVersion, type CapturePayload } from "./tipos";
 
@@ -117,6 +118,42 @@ describe("process_capture", () => {
     const invalid = make_payload({ entries: [["jobName", "Sin pasos"]] });
     const result = await process_capture(session, invalid, now);
     expect(result.status).toBe("rejected");
+  });
+});
+
+const pngImage = "data:image/png;base64,iVBORw0KGgo=";
+
+describe("firmas capturadas sin conexión", () => {
+  it("aplica la firma del participante con su huella, la conserva como offline y no se repite", async () => {
+    const base = make_payload();
+    const contentHash = await compute_content_hash(base.entries);
+    const eventId = crypto.randomUUID();
+    const payload: CapturePayload = {
+      ...base,
+      events: [{ eventId, type: "sign", key: "participant_1", image: pngImage, capturedAt: "2026-12-20T09:30:00.000Z", contentHash }],
+    };
+    const first = await process_capture(session, payload, now);
+    expect(first).toMatchObject({ status: "synced", events: [{ eventId, result: "aplicado" }] });
+    if (first.status !== "synced") return;
+
+    const permit = await get_repositories().permits.get_by_id(first.permitId);
+    const signature = permit?.signatures.find((item) => item.key === "participant_1");
+    expect(signature).toMatchObject({ origin: "offline", capturedAt: "2026-12-20T09:30:00.000Z", capturedBy: session.employeeNumber });
+
+    const again = await process_capture(session, payload, now);
+    expect(again).toMatchObject({ status: "synced", events: [{ eventId, result: "duplicado" }] });
+    expect(permit?.signatures.filter((item) => item.key === "participant_1")).toHaveLength(1);
+  });
+
+  it("rechaza la firma si el contenido cambió y deja el permiso creado con observaciones", async () => {
+    const base = make_payload();
+    const eventId = crypto.randomUUID();
+    const payload: CapturePayload = {
+      ...base,
+      events: [{ eventId, type: "sign", key: "participant_1", image: pngImage, capturedAt: "2026-12-20T09:30:00.000Z", contentHash: "otra-huella" }],
+    };
+    const result = await process_capture(session, payload, now);
+    expect(result).toMatchObject({ status: "synced_with_issues", events: [{ eventId, result: "rechazado", errorCode: "content_mismatch" }] });
   });
 });
 

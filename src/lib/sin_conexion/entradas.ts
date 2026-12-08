@@ -26,3 +26,13 @@ export function is_entries(value: unknown): value is CaptureEntry[] {
     value.every((item) => Array.isArray(item) && item.length === 2 && typeof item[0] === "string" && typeof item[1] === "string")
   );
 }
+
+/**
+ * Huella sha256 (hex) del contenido capturado. Se calcula igual en el dispositivo y en el servidor (Web Crypto):
+ * una firma solo se aplica si el contenido que firmó es el que llegó.
+ */
+export async function compute_content_hash(entries: readonly CaptureEntry[]): Promise<string> {
+  const bytes = new TextEncoder().encode(JSON.stringify(entries));
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
+}

@@ -8,7 +8,6 @@ import { jsaSlug } from "@/config/jsa";
 import type { CaptureEntry } from "@/lib/sin_conexion/entradas";
 import { get_offline_store } from "@/lib/sin_conexion/cliente/base_local";
 import { create_capture, make_provisional_folio, resubmit_rejected } from "@/lib/sin_conexion/cliente/estados";
-import { request_background_sync, run_sync } from "@/lib/sin_conexion/cliente/ejecutor";
 
 /** Pantalla de captura del JSA sin conexión: crea la captura, o corrige una rechazada (`?editar=<clientId>`). */
 export function OfflineNewJsa() {
@@ -34,6 +33,7 @@ export function OfflineNewJsa() {
   const save = async (entries: CaptureEntry[]) => {
     const store = await get_offline_store();
     const employeeNumber = offlinePackage.actor.employeeNumber;
+    let clientId = editId;
     if (editId) {
       const previous = await store.get_capture(editId);
       if (previous) {
@@ -42,9 +42,10 @@ export function OfflineNewJsa() {
     } else {
       const deviceId = await store.get_device_id();
       const sequence = await store.next_sequence(employeeNumber);
-      await store.put_capture(
-        create_capture({
-          clientId: crypto.randomUUID(),
+      clientId = crypto.randomUUID();
+      await store.put_capture({
+        ...create_capture({
+          clientId,
           permitTypeSlug: jsaSlug,
           employeeNumber,
           deviceId,
@@ -54,12 +55,12 @@ export function OfflineNewJsa() {
           entries,
           offlineGrant: offlinePackage.offlineGrant,
         }),
-      );
+        hold: true,
+      });
     }
-    void request_background_sync();
-    void run_sync().catch(() => null);
-    // Documento completo: la bandeja se sirve desde la caché del service worker aunque no haya red.
-    window.location.assign("/sin-conexion/bandeja");
+    // Se recaban las firmas antes de subir; "Terminar y subir" libera la captura. Documento completo: la pantalla
+    // se sirve desde la caché del service worker aunque no haya red.
+    window.location.assign(`/sin-conexion/firmar?captura=${encodeURIComponent(clientId ?? "")}`);
   };
 
   return <OfflineJsaForm offlinePackage={offlinePackage} initialEntries={initialEntries} on_save={save} />;
