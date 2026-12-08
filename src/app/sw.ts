@@ -117,6 +117,8 @@ self.addEventListener("notificationclick", (event) => {
 self.addEventListener("sync", (event) => {
   const syncEvent = event as ExtendableEvent & { tag: string };
   if (syncEvent.tag !== "hsea-bandeja") return;
+  // waitUntil es el nombre del método del estándar (excepción a la convención snake_case).
+  // eslint-disable-next-line @typescript-eslint/naming-convention
   syncEvent.waitUntil(
     (async () => {
       const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
