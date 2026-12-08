@@ -37,7 +37,7 @@ import {
 import type { Locale } from "@/config/idiomas";
 import { es } from "@/config/mensajes/es";
 import { permisosConfinadosStopCelularEs } from "@/config/mensajes/permisos_confinados_stop_celular";
-import { find_permit_type } from "@/config/tipos_permiso";
+import { find_permit_type, get_self_approval_role, is_approval_skipped, is_self_approved } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import { is_message_key } from "@/lib/idioma/textos_permiso";
@@ -74,6 +74,9 @@ export default async function ConfinedPermitDetailPage({
   const actor = await require_permit_actor();
   if (!permit || permit.fields.deletedAt || permit.permitTypeSlug !== confinedSlug || !can_access_permit(actor, permit)) notFound();
   const canEdit = await can_edit_permit(actor, permit);
+  const isSelfApproved = is_self_approved(permit);
+  const selfApprovalRole = get_self_approval_role(confinedSlug);
+  const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
   const canManageExecutorMedicalEvaluation = can_manage_executor_medical_evaluation(actor);
 
   const events = await repositories.audit.list_events_by_entity("permisos_trabajo", permit.id);
@@ -390,17 +393,29 @@ export default async function ConfinedPermitDetailPage({
         </div>
       )}
         <SectionCard title={t("confined.detail.entryTitle")}>
+          {isSelfApproved && (
+            <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
+              {t.rich("fieldService.notice", { strong: (chunks) => <strong>{chunks}</strong> })}
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {confinedApprovalSignatures.map((item) => (
-              <SignatureBox
-                key={item.key}
-                action={sign_confined_permit}
-                permit={permit}
-                signatureKey={item.key}
-                label={t(`confined.signatures.${item.key}`)}
-                canSign={permit.status === "submitted"}
-              />
-            ))}
+            {confinedApprovalSignatures.map((item) => {
+              const isSkipped = is_approval_skipped(permit, item.key);
+              const isSelfApproval = isSelfApproved && item.key === selfApprovalRole;
+              return (
+                <SignatureBox
+                  key={item.key}
+                  action={sign_confined_permit}
+                  permit={permit}
+                  signatureKey={item.key}
+                  label={t(`confined.signatures.${item.key}`)}
+                  description={isSkipped ? t("fieldService.skipped") : undefined}
+                  canSign={permit.status === "submitted" && (!isSelfApproval || isAuthor)}
+                  disabled={isSkipped}
+                  blockedMessage={isSelfApproval && !isAuthor ? t("fieldService.owner") : undefined}
+                />
+              );
+            })}
           </div>
         </SectionCard>
       </div>

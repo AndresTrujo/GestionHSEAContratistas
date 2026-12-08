@@ -27,9 +27,11 @@ import {
   require_permit_actor,
   type PermitActor,
 } from "./actor";
+import { apply_self_approval } from "./autoaprobacion";
 import { read_permit_area } from "./area";
 import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
 import { sign_step } from "./firma";
+import { get_required_approvals } from "@/config/tipos_permiso";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
 const basePath = `/permisos-trabajo/${hotWorkSlug}`;
@@ -147,6 +149,7 @@ export async function create_hot_work_permit(formData: FormData): Promise<void> 
   const existing = await repositories.permits.list_by_type(hotWorkSlug);
   const year = new Date().getFullYear();
   fields.folio = `TC-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  const selfApproval = apply_self_approval(hotWorkSlug, fields, actor);
 
   const now = new Date().toISOString();
   const permit = await repositories.permits.save({
@@ -170,6 +173,7 @@ export async function create_hot_work_permit(formData: FormData): Promise<void> 
   await register_executor_participants(permit.id, executors, actor);
   await append_audit(permit.id, "crear", employeeNumber, {
     folio: String(fields.folio),
+    selfApprovalFise: selfApproval,
   });
   notify_permit_created(permit, employeeNumber);
   redirect(`${basePath}/${permit.id}`);
@@ -228,7 +232,7 @@ export async function sign_hot_work_permit(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = get_hot_work_approval_signatures(permit).every((item) =>
+  const allApproved = get_required_approvals(permit, get_hot_work_approval_signatures(permit)).every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = isApprovalKey && allApproved ? "approved" : permit.status;

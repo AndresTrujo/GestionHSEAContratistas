@@ -1,4 +1,4 @@
-import { is_jsa_self_approved } from "@/config/jsa";
+import { get_self_approval_role, is_self_approved } from "@/config/tipos_permiso";
 import { get_required_permission, providerSignerRoles, signerRolePermission } from "@/config/permisos";
 import { stopSlug } from "@/config/observacion_stop";
 import type { ExpectedSignature } from "@/config/notificaciones";
@@ -51,9 +51,13 @@ async function keep_most_specific_scope(employeeNumbers: string[], role: SignerR
   return levels.filter((item) => item.level === bestLevel).map((item) => item.employeeNumber);
 }
 
-/** Firma del responsable del trabajo en un JSA que autoriza Field Service: le toca solo a quien lo elaboró. */
+/** Firma de autorización de un permiso que autoriza Field Service: le toca solo a quien lo elaboró. */
 function is_self_approval_signature(permit: WorkPermit, key: string): boolean {
-  return key === "executor" && is_jsa_self_approved(permit) && Boolean(permit.requestedByEmployeeNumber);
+  return (
+    is_self_approved(permit) &&
+    key === get_self_approval_role(permit.permitTypeSlug) &&
+    Boolean(permit.requestedByEmployeeNumber)
+  );
 }
 
 /** Usuario de proveedor que solicitó el permiso, si lo hay. */

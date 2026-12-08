@@ -2,7 +2,13 @@ import { createHash } from "node:crypto";
 import type { SignerIdentity } from "@/domain/acceso";
 import type { PermitSignature, SignerRole, WorkPermit } from "@/domain/permisos";
 import { hseaDepartmentName } from "@/config/permisos";
-import { find_permit_type, is_next_approval_signature } from "@/config/tipos_permiso";
+import {
+  find_permit_type,
+  get_self_approval_role,
+  is_next_approval_signature,
+  is_permit_author,
+  is_self_approved,
+} from "@/config/tipos_permiso";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import type { PermitActor } from "./actor";
@@ -65,9 +71,24 @@ export async function sign_step(
     return { ok: false, errorCode: "firma_SOLO_COLABORADOR_PROVEEDOR" };
   }
 
-  if (!is_signer_role(permit, key)) {
-    // Las verificaciones durante el trabajo las firma cualquier empleado TFS del departamento HSEA.
-    if (key.startsWith("verification_") && !(await is_hsea_employee(actor))) {
+  // Permiso autoautorizado por Field Service: la firma que lo autoriza es solo del autor.
+  const selfApproved = is_self_approved(permit);
+  const isAuthor = actor.actorType === "EMPLEADO" && is_permit_author(permit, actor.actorId);
+  if (selfApproved && key === get_self_approval_role(permit.permitTypeSlug) && !isAuthor) {
+    return { ok: false, errorCode: "firma_SOLO_AUTOR_FISE" };
+  }
+  // Pasos posteriores a la autorización (verificaciones, vigía y cierre de confinados): el autor los firma
+  // como las autorizaciones, sin la autorización por rol (D9). Un permiso normal conserva sus reglas.
+  const authorStep =
+    selfApproved &&
+    isAuthor &&
+    key !== get_self_approval_role(permit.permitTypeSlug) &&
+    (key.startsWith("verification_") || key === "lookout" || key === "hsea");
+
+  if (!is_signer_role(permit, key) || authorStep) {
+    // Las verificaciones durante el trabajo las firma cualquier empleado TFS del departamento HSEA
+    // (o, si el permiso lo autorizó Field Service, su autor).
+    if (key.startsWith("verification_") && !authorStep && !(await is_hsea_employee(actor))) {
       return { ok: false, errorCode: "firma_NO_ES_HSEA" };
     }
     const employee = actor.actorType === "EMPLEADO"
