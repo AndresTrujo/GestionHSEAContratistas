@@ -2,13 +2,34 @@ import { offlineApiBase, type OfflinePackage, type OfflinePackageResponse } from
 import { get_offline_store } from "./base_local";
 
 /** Páginas del modo sin conexión que se guardan en caché para abrirlas sin red. */
-export const offlinePagePaths = ["/sin-conexion", "/sin-conexion/jsa/nuevo", "/sin-conexion/bandeja", "/sin-conexion/firmar", "/sin-conexion/alturas/nuevo", "/sin-conexion/caliente/nuevo", "/sin-conexion/confinado/nuevo", "/sin-conexion/operar"];
+export const offlinePagePaths = ["/sin-conexion", "/sin-conexion/jsa/nuevo", "/sin-conexion/bandeja", "/sin-conexion/firmar", "/sin-conexion/alturas/nuevo", "/sin-conexion/caliente/nuevo", "/sin-conexion/confinado/nuevo", "/sin-conexion/operar", "/sin-conexion/resumen"];
 
 /** Caché donde el service worker (src/app/sw.ts) busca las páginas del modo sin conexión. */
 const offlinePagesCache = "paginas-sin-conexion";
 
 /** Recursos que el modo sin conexión necesita y que solo se guardan en caché cuando se piden por primera vez. */
 const assetPaths = ["/fonts/HelveticaNeue-BlackCond.otf", "/iconos/icono-192.png", "/logos/tfs.png"];
+
+/** Plantilla FO-0066 para generar el PDF del JSA en el dispositivo; se guarda junto con las pantallas. */
+const jsaTemplatePath = "/api/sin-conexion/v1/plantilla-jsa";
+
+/** Bytes de la plantilla del JSA: de la caché del dispositivo y, si no está, de la red (y se guarda). */
+export async function load_jsa_template(): Promise<Uint8Array | null> {
+  if (!("caches" in window)) return null;
+  const cache = await caches.open(offlinePagesCache);
+  let response = await cache.match(jsaTemplatePath);
+  if (!response) {
+    try {
+      const fetched = await fetch(jsaTemplatePath, { credentials: "same-origin" });
+      if (!fetched.ok) return null;
+      await cache.put(jsaTemplatePath, fetched.clone());
+      response = fetched;
+    } catch {
+      return null;
+    }
+  }
+  return new Uint8Array(await response.arrayBuffer());
+}
 
 export type PrepareResult =
   | { ok: true; offlinePackage: OfflinePackage }
@@ -45,6 +66,11 @@ export async function warm_offline_pages(): Promise<void> {
     }),
   );
   await Promise.allSettled(assetPaths.map((path) => fetch(path, { credentials: "same-origin" })));
+  await Promise.allSettled([
+    fetch(jsaTemplatePath, { credentials: "same-origin" }).then(async (response) => {
+      if (response.ok) await cache.put(jsaTemplatePath, response);
+    }),
+  ]);
 }
 
 /**

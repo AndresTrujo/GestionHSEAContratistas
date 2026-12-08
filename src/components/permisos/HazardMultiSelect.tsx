@@ -10,13 +10,15 @@ interface HazardMultiSelectProps {
   name: string;
   value: string[];
   on_change: (value: string[]) => void;
+  /** Solo estas categorías de peligro (números de `jsaHazards`); las que ya tienen riesgos marcados se conservan. Sin él, todas. */
+  hazardNumbers?: readonly number[];
 }
 
 /**
  * Selector múltiple de peligros/riesgos (ids "3.1", "27.1"…): se abre un panel con la lista agrupada por peligro y se
  * marcan los que apliquen al paso. Envía los ids como una cadena separada por comas.
  */
-export function HazardMultiSelect({ name, value, on_change }: HazardMultiSelectProps) {
+export function HazardMultiSelect({ name, value, on_change, hazardNumbers }: HazardMultiSelectProps) {
   const t = useTranslations("jsa.analysis");
   const locale = useLocale();
   function toggle(id: string) {
@@ -36,7 +38,9 @@ export function HazardMultiSelect({ name, value, on_change }: HazardMultiSelectP
           {value.length === 0 ? <span className="text-neutral-dark">{t("hazardPlaceholder")}</span> : value.join(", ")}
         </summary>
         <div className="absolute left-0 z-20 mt-1 max-h-72 w-[min(28rem,90vw)] overflow-y-auto rounded-xl border border-neutral-light bg-white p-3 text-sm text-brand-navy shadow-lg">
-          {jsaHazards.map((hazard) => (
+          {jsaHazards
+            .filter((hazard) => !hazardNumbers || hazardNumbers.includes(hazard.number) || hazard.risks.some((risk) => value.includes(risk.id)))
+            .map((hazard) => (
             <div key={hazard.number} className="mb-2">
               <p className="font-bold">
                 {hazard.number}. {get_hazard_name(hazard, locale)}

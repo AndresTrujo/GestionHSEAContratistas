@@ -12,7 +12,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { PermitField } from "@/components/permisos/PermitField";
 import { SectionCard } from "@/components/permisos/SectionCard";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
-import { jsaMaxParticipants } from "@/config/jsa";
+import { jsaMaxParticipants, offlineStepHazardNumbers } from "@/config/jsa";
 import type { WorkPermit } from "@/domain/permisos";
 import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
 import { parse_jsa_content } from "@/lib/permisos/jsa_contenido";
@@ -168,7 +168,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
         </SectionCard>
 
         <JsaPermitQuestions editingPermit={initial} />
-        <JsaAnalysis legend={<JsaLegend />} initialPermit={initial} />
+        <JsaAnalysis legend={<JsaLegend />} initialPermit={initial} stepHazardNumbers={offlineStepHazardNumbers} />
         <JsaChecklistsSection editingPermit={initial} />
 
         <SectionCard step={6} title={t("form.participantsTitle")} description={t("form.participantsDescription")}>

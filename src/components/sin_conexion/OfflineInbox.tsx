@@ -65,6 +65,7 @@ const statusTone: Record<CaptureStatus, BadgeTone> = {
 /** Bandeja de salida: capturas del dispositivo con su estado y la subida manual. */
 export function OfflineInbox() {
   const t = useTranslations("offline.inbox");
+  const o = useTranslations("offline.summary");
   const locale = useLocale();
   const { loading, stored } = useContext(OfflineOwnerContext);
   const [captures, set_captures] = useState<OfflineCapture[]>([]);
@@ -130,7 +131,16 @@ export function OfflineInbox() {
               <li key={capture.clientId} className="rounded-xl border border-neutral-light bg-white p-5 shadow-sm">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="min-w-0">
-                    <h2 className="text-xl uppercase leading-tight">{t("folio", { folio: capture.result?.folio ?? capture.provisionalFolio })}</h2>
+                    <h2 className="text-xl uppercase leading-tight">
+                      {capture.permitTypeSlug === jsaSlug ? (
+                        // Enlace de documento completo: el service worker sirve la página guardada sin red.
+                        <a className="hover:underline" href={`/sin-conexion/resumen?captura=${encodeURIComponent(capture.clientId)}`}>
+                          {t("folio", { folio: capture.result?.folio ?? capture.provisionalFolio })}
+                        </a>
+                      ) : (
+                        t("folio", { folio: capture.result?.folio ?? capture.provisionalFolio })
+                      )}
+                    </h2>
                     <p className="text-sm text-neutral-dark">{t("captured", { date: new Date(capture.capturedAt).toLocaleString(locale) })}</p>
                   </div>
                   <StatusBadge tone={statusTone[capture.status]}>{t(`status.${capture.status}`)}</StatusBadge>
@@ -149,6 +159,11 @@ export function OfflineInbox() {
                 )}
                 {capture.events.length > 0 && <p className="mt-2 text-sm text-neutral-dark">{t("signaturesCount", { count: capture.events.length })}</p>}
                 <div className="mt-4 flex flex-wrap gap-2">
+                  {capture.permitTypeSlug === jsaSlug && (
+                    <a className={secondaryButtonClass} href={`/sin-conexion/resumen?captura=${encodeURIComponent(capture.clientId)}`}>
+                      {o("view")}
+                    </a>
+                  )}
                   {capture.permitTypeSlug !== jsaSlug && capture.status !== "rechazado" && capture.status !== "enviando" && (
                     <a className={secondaryButtonClass} href={`/sin-conexion/operar?captura=${encodeURIComponent(capture.clientId)}`}>
                       {t("operate")}

@@ -1,5 +1,3 @@
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFPage, type RGB } from "pdf-lib";
 import {
   get_jsa_participants,
@@ -27,8 +25,6 @@ import {
   type PdfBox,
 } from "./jsa_pdf_casillas";
 
-/** Plantilla controlada FO-0066; se lee del disco al generar (no se expone en `public`). */
-const templatePath = path.join(process.cwd(), "plantillas", "FO-0066_JSA.pdf");
 
 const pageHeight = 1008;
 const ink = rgb(0.05, 0.08, 0.2);
@@ -281,9 +277,12 @@ function draw_continuation_page(
   });
 }
 
-/** Llena la plantilla FO-0066 con los datos del JSA y devuelve el PDF. */
-export async function build_jsa_pdf(permit: WorkPermit, context: JsaPdfContext): Promise<Uint8Array> {
-  const pdf = await PDFDocument.load(await readFile(templatePath));
+/**
+ * Llena la plantilla FO-0066 (sus bytes los entrega quien llama: el servidor la lee del disco y el dispositivo la
+ * guarda al prepararse) con los datos del JSA y devuelve el PDF. No usa APIs de Node: corre también en el navegador.
+ */
+export async function build_jsa_pdf_with_template(template: Uint8Array, permit: WorkPermit, context: JsaPdfContext): Promise<Uint8Array> {
+  const pdf = await PDFDocument.load(template);
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   const sanitize = make_sanitizer(font);

@@ -1,7 +1,7 @@
 import { jsaSlug } from "@/config/jsa";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { can_access_permit, require_permit_actor } from "@/lib/permisos/actor";
-import { build_jsa_pdf } from "@/lib/permisos/jsa_pdf";
+import { build_jsa_pdf } from "@/lib/permisos/jsa_pdf_servidor";
 
 interface JsaPdfRouteProps {
   params: Promise<{ permitId: string }>;

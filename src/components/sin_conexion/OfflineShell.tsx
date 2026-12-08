@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "use-intl";
 import { OfflineSync } from "./OfflineSync";
@@ -41,7 +41,10 @@ function ConnectionStatus() {
 export function OfflineShell({ children }: { children: ReactNode }) {
   const t = useTranslations("offline.shell");
   const c = useTranslations("common");
+  const n = useTranslations("nav");
   const pathname = usePathname();
+  const [menuOpen, set_menu_open] = useState(false);
+  const headerRef = useRef<HTMLElement>(null);
   const [state, set_state] = useState<{ loading: boolean; stored: StoredPackage | null; pendingCount: number }>({
     loading: true,
     stored: null,
@@ -68,6 +71,24 @@ export function OfflineShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(inboxChangedEvent, reload);
   }, [reload]);
 
+  // El menú del celular se cierra con Escape, al tocar fuera y al cambiar de página.
+  useEffect(() => {
+    if (!menuOpen) return;
+    const close_on_outside = (event: MouseEvent) => {
+      if (headerRef.current && !headerRef.current.contains(event.target as Node)) set_menu_open(false);
+    };
+    const close_on_escape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") set_menu_open(false);
+    };
+    document.addEventListener("mousedown", close_on_outside);
+    document.addEventListener("keydown", close_on_escape);
+    return () => {
+      document.removeEventListener("mousedown", close_on_outside);
+      document.removeEventListener("keydown", close_on_escape);
+    };
+  }, [menuOpen]);
+  useEffect(() => set_menu_open(false), [pathname]);
+
   const value = useMemo(() => ({ ...state, reload }), [state, reload]);
   const links = [
     { href: "/sin-conexion", label: t("home") },
@@ -76,7 +97,7 @@ export function OfflineShell({ children }: { children: ReactNode }) {
   ];
 
   const is_active = (href: string) => (href === "/sin-conexion" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
-  const linkBase = "inline-flex min-h-11 items-center rounded-lg px-4 text-sm font-bold transition focus-visible:outline-white md:min-h-10";
+  const linkBase = "flex min-h-11 items-center justify-center rounded-lg md:inline-flex md:justify-start px-4 text-sm font-bold transition focus-visible:outline-white md:min-h-10";
 
   return (
     <OfflineOwnerContext.Provider value={value}>
@@ -87,7 +108,7 @@ export function OfflineShell({ children }: { children: ReactNode }) {
         >
           {c("skipToContent")}
         </a>
-        <header className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
+        <header ref={headerRef} className="sticky top-0 z-30 bg-brand-navy text-white shadow-md">
           <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-2">
             <a href="/sin-conexion" className="mr-2 flex min-w-0 items-center gap-3 font-display text-lg uppercase leading-tight focus-visible:outline-white sm:text-xl">
               {/* El logotipo es azul marino: va sobre una placa blanca para contrastar con el encabezado. */}
@@ -106,9 +127,27 @@ export function OfflineShell({ children }: { children: ReactNode }) {
                 <span className="inline-flex min-h-10 items-center rounded-lg bg-brand-green px-3 text-sm font-bold text-white">{t("pending", { count: state.pendingCount })}</span>
               )}
               <ConnectionStatus />
+              <button
+                type="button"
+                onClick={() => set_menu_open((current) => !current)}
+                aria-expanded={menuOpen}
+                aria-controls="menu-sin-conexion"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-bold text-white hover:bg-white/10 focus-visible:outline-white md:hidden"
+              >
+                <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                  {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
+                </svg>
+                {n("menu")}
+              </button>
             </div>
           </div>
-          <nav aria-label={t("title")} className="mx-auto flex max-w-6xl flex-wrap gap-2 px-4 pb-3">
+          <nav
+            id="menu-sin-conexion"
+            aria-label={t("title")}
+            hidden={!menuOpen}
+            className="mx-auto max-w-6xl flex-col gap-2 border-t border-white/20 bg-brand-navy-alt px-4 py-3 data-[open=true]:flex md:flex md:flex-row md:flex-wrap md:border-0 md:bg-transparent md:pb-3 md:pt-0 md:[&[hidden]]:flex"
+            data-open={menuOpen}
+          >
             {links.map((link) => (
               // Enlace de documento completo: el service worker sirve la página guardada aunque no haya red.
               <a
@@ -120,7 +159,7 @@ export function OfflineShell({ children }: { children: ReactNode }) {
                 {link.label}
               </a>
             ))}
-            <a href="/inicio" className={`${linkBase} ml-auto border border-white/40 text-white hover:bg-white/10`}>
+            <a href="/inicio" className={`${linkBase} md:ml-auto border border-white/40 text-white hover:bg-white/10`}>
               {t("backToApp")}
             </a>
           </nav>
