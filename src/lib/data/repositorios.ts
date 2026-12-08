@@ -377,6 +377,8 @@ export interface EmployeeRepository {
     departmentId: number,
     options?: { subdepartmentId?: number | null; includeInactive?: boolean },
   ): Promise<Employee[]>;
+  /** Todos los empleados activos (para el paquete de datos del modo sin conexión). */
+  list_active(): Promise<Employee[]>;
   /** Busca por nombre, número de empleado o puesto (sin acentos ni mayúsculas). */
   search(
     query: string,

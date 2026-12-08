@@ -717,6 +717,12 @@ export function create_organization_repositories_azure(): OrganizationRepositori
         const { rows } = await get_db().query<EmployeeRow>(`${sql} ORDER BY apellido_paterno, primer_nombre`, params);
         return rows.map(map_employee);
       },
+      async list_active() {
+        const { rows } = await get_db().query<EmployeeRow>(
+          `SELECT * FROM empleados WHERE activo = 1 ORDER BY apellido_paterno, primer_nombre`,
+        );
+        return rows.map(map_employee);
+      },
       async search(query, options) {
         const terms = normalize_text(query).split(/\s+/).filter(Boolean);
         if (terms.length === 0) return [];

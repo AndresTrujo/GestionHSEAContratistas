@@ -8,6 +8,8 @@ const iconPaths: Record<string, string[]> = {
   // Terminal
   "registro-servidor": ["M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1z", "m7 10 3 2-3 2", "M12 15h5"],
   // Edificio
+  // Teléfono
+  dispositivos: ["M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z", "M11 18h2"],
   proveedores: ["M4 21V5a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v16", "M14 10h5a1 1 0 0 1 1 1v10", "M3 21h18", "M8 8h2M8 12h2M8 16h2"],
 };
 

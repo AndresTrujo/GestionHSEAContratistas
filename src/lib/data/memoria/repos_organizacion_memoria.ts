@@ -430,6 +430,9 @@ export function create_organization_repositories(
             (options?.includeInactive || employee.active),
         );
       },
+      async list_active() {
+        return store.employees.filter((employee) => employee.active);
+      },
       async search(query, options) {
         const terms = normalize_text(query).split(/\s+/).filter(Boolean);
         if (terms.length === 0) return [];

@@ -9,13 +9,14 @@ import { get_translator } from "@/lib/idioma/idioma";
 import { alertWindowHours, count_recent_server_errors } from "@/lib/registro/alerta";
 
 /** Secciones del módulo; el slug es el último segmento de la ruta y la llave de su texto en `admin.sections`. */
-const sections: { slug: "roles" | "empleados" | "organizacion" | "auditoria" | "registro-servidor" | "proveedores"; permission: PermissionCode }[] = [
+const sections: { slug: "roles" | "empleados" | "organizacion" | "auditoria" | "registro-servidor" | "proveedores" | "dispositivos"; permission: PermissionCode }[] = [
   { slug: "roles", permission: "roles:administrar" },
   { slug: "empleados", permission: "organizacion:administrar" },
   { slug: "organizacion", permission: "organizacion:administrar" },
   { slug: "auditoria", permission: "auditoria:ver" },
   { slug: "registro-servidor", permission: "auditoria:ver" },
   { slug: "proveedores", permission: "contratistas:gestionar" },
+  { slug: "dispositivos", permission: "roles:administrar" },
 ];
 
 export default async function AdministrationPage() {
