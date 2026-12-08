@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { PrepareDeviceCard } from "@/components/sin_conexion/PrepareDeviceCard";
 import { ModuleCard } from "@/components/ui/ModuleCard";
 import { ModuleIcon } from "@/components/ui/ModuleIcon";
 import { appModules, find_module, is_module_visible } from "@/config/modulos";
@@ -30,6 +31,7 @@ export default async function IndexPage() {
 
   // Solo se cuentan las firmas pendientes de quien tiene acceso a permisos; si falla, la tarjeta se muestra sin contador.
   const pendingCount = await get_pending_signature_count(session);
+  const canWorkOffline = session.kind === "EMPLEADO" && session.permissions.includes("sin_conexion:usar");
   const t = await get_translator();
 
   return (
@@ -90,6 +92,11 @@ export default async function IndexPage() {
               icon={<ModuleIcon slug="acceso-qr" />}
             />
           )}
+        </div>
+      )}
+      {canWorkOffline && (
+        <div className="mt-6">
+          <PrepareDeviceCard />
         </div>
       )}
     </>
