@@ -217,6 +217,14 @@ export const jsaHazards = hazardDefinitions.map(([name, risks], index) => ({
   })),
 }));
 
+/**
+ * Categorías de peligros que ofrece el selector de riesgos de cada paso en el formulario sin conexión (números de
+ * `jsaHazards`): clima extremo, eléctrico, empujar y tirar, espacios confinados, levantamiento y transporte,
+ * resbalones/tropezones y caídas, ruido, tareas y herramientas manuales y trabajos en alturas. La lista completa
+ * (sección 4) no se recorta.
+ */
+export const offlineStepHazardNumbers: readonly number[] = [1, 3, 4, 5, 14, 24, 25, 26, 27];
+
 export const jsaRiskIds: string[] = jsaHazards.flatMap((hazard) =>
   hazard.risks.map((risk) => risk.id),
 );

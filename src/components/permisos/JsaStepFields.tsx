@@ -58,12 +58,14 @@ function JsaStepFieldsBase({
   on_hazards_change,
   on_description_change,
   initialStep,
+  hazardNumbers,
 }: {
   row: number;
   hazards: string[];
   on_hazards_change: (row: number, hazards: string[]) => void;
   on_description_change: (row: number, filled: boolean) => void;
   initialStep?: { description: string; controls: string; probability: number | null; severity: number | null };
+  hazardNumbers?: readonly number[];
 }) {
   const t = useTranslations("jsa");
   const [probability, set_probability] = useState<number | null>(initialStep?.probability ?? null);
@@ -97,6 +99,7 @@ function JsaStepFieldsBase({
           name={`step${row}Hazards`}
           value={hazards}
           on_change={(next) => on_hazards_change(row, next)}
+          hazardNumbers={hazardNumbers}
         />
         <div>
           <label htmlFor={`step${row}Controls`} className={labelClass}>

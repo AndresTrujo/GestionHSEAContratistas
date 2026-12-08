@@ -16,7 +16,7 @@ const noHazards: string[] = [];
  * Análisis del trabajo (pasos) y lista de peligros y riesgos. Los dos comparten estado: los peligros elegidos en
  * cualquier paso se marcan solos en la lista, y al llenar todos los pasos se pueden agregar más.
  */
-export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; initialPermit?: WorkPermit | null }) {
+export function JsaAnalysis({ legend, initialPermit, stepHazardNumbers }: { legend: ReactNode; initialPermit?: WorkPermit | null; stepHazardNumbers?: readonly number[] }) {
   const t = useTranslations("jsa.analysis");
   const locale = useLocale();
   const initialSteps = initialPermit ? get_jsa_steps(initialPermit) : [];
@@ -63,6 +63,7 @@ export function JsaAnalysis({ legend, initialPermit }: { legend: ReactNode; init
               row={index + 1}
               hazards={stepHazards[index + 1] ?? noHazards}
               initialStep={initialSteps[index] ? { description: initialSteps[index].description, controls: initialSteps[index].controls, probability: initialSteps[index].probability, severity: initialSteps[index].severity } : undefined}
+              hazardNumbers={stepHazardNumbers}
               on_hazards_change={handle_hazards_change}
               on_description_change={handle_description_change}
             />
