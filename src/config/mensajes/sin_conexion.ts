@@ -19,6 +19,7 @@ export const sinConexionEs = {
     },
     shell: {
       title: "Trabajo sin conexión",
+      brand: "Permisos de Trabajo <accent>Sin conexión</accent>",
       online: "Con conexión",
       offline: "Sin conexión",
       pending: "{count} por subir",
@@ -39,6 +40,7 @@ export const sinConexionEs = {
       refreshing: "Actualizando…",
       refreshed: "Datos actualizados.",
       pendingCount: "Pendientes de subir: {count}",
+      pendingBadge: "por subir",
       newPermits: "Nuevo permiso",
     },
     prepare: {
@@ -111,7 +113,10 @@ export const sinConexionEs = {
     },
     sign: {
       title: "Firmas",
-      intro: "Folio {folio}: firma tú la autorización y, en el JSA, pide a cada participante que firme en este dispositivo. Lo que no se firme aquí se firma después con conexión.",
+      intro: "Folio {folio}: pide a cada participante que firme en este dispositivo y después firma tú la autorización. Sin tu firma el permiso llega al servidor sin autorizar.",
+      signersTitle: "Participantes y ejecutantes",
+      participantsFirst: "Firma disponible cuando todos los participantes hayan firmado.",
+      authorizationRequired: "Firma la autorización para poder subir: así el permiso llega autorizado por ti.",
       executor: "Responsable del trabajo (tú)",
       authorization: "Autorización (tú, Field Service)",
       participant: "Participante {position}: {name}",
@@ -195,6 +200,7 @@ export const sinConexionEn: typeof sinConexionEs = {
     },
     shell: {
       title: "Offline work",
+      brand: "Work Permits <accent>Offline</accent>",
       online: "Online",
       offline: "Offline",
       pending: "{count} to upload",
@@ -215,6 +221,7 @@ export const sinConexionEn: typeof sinConexionEs = {
       refreshing: "Updating…",
       refreshed: "Data updated.",
       pendingCount: "Pending to upload: {count}",
+      pendingBadge: "to upload",
       newPermits: "New permit",
     },
     prepare: {
@@ -287,7 +294,10 @@ export const sinConexionEn: typeof sinConexionEs = {
     },
     sign: {
       title: "Signatures",
-      intro: "Folio {folio}: sign the authorization yourself and, in the JSA, ask each participant to sign on this device. Anything not signed here is signed later when online.",
+      intro: "Folio {folio}: ask each participant to sign on this device and then sign the authorization yourself. Without your signature the permit reaches the server unauthorized.",
+      signersTitle: "Participants and executors",
+      participantsFirst: "Signing is available once every participant has signed.",
+      authorizationRequired: "Sign the authorization to be able to upload: that way the permit arrives authorized by you.",
       executor: "Person responsible for the job (you)",
       authorization: "Authorization (you, Field Service)",
       participant: "Participant {position}: {name}",

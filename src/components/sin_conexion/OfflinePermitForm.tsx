@@ -7,6 +7,7 @@ import { AreaSelector } from "@/components/permisos/AreaSelector";
 import { ExecutorFields } from "@/components/permisos/ExecutorFields";
 import { FormAlert } from "@/components/permisos/FormAlert";
 import { PermitField } from "@/components/permisos/PermitField";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { SectionCard } from "@/components/permisos/SectionCard";
 import {
   confinedEquipment,
@@ -190,9 +191,8 @@ export function OfflinePermitForm({ slug, offlinePackage, on_save }: OfflinePerm
   );
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-4xl uppercase">{t(`permits.types.${slug}.name`)}</h1>
-      <p className="text-neutral-dark">{t("offline.form.subtitle")}</p>
+    <>
+      <PageHeader title={t(`permits.types.${slug}.name`)} subtitle={t("offline.form.subtitle")} />
       {error && <FormAlert>{error}</FormAlert>}
       <form onSubmit={handle_submit} className="space-y-6">
         <SectionCard step={1} title={translate_prefixed("form.generalTitle")} description={translate_prefixed("form.generalDescription")}>
@@ -387,6 +387,6 @@ export function OfflinePermitForm({ slug, offlinePackage, on_save }: OfflinePerm
           {saving ? t("offline.form.saving") : t("offline.form.save")}
         </button>
       </form>
-    </div>
+    </>
   );
 }

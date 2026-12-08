@@ -13,7 +13,7 @@ import { get_heights_checklist_field, heightsChecklistItems } from "@/config/tra
 import { get_checklist_field, hotWorkChecklistItems } from "@/config/trabajos_calientes";
 import { create_offline_grant } from "./autorizacion";
 import { compute_content_hash } from "./entradas";
-import { parse_capture_payload, process_capture } from "./capturas";
+import { order_capture_events, parse_capture_payload, process_capture } from "./capturas";
 import { offlineSchemaVersion, type CapturePayload } from "./tipos";
 
 const session: EmployeeSession = {
@@ -330,5 +330,21 @@ describe("parse_capture_payload", () => {
     expect(parse_capture_payload({ ...make_payload(), permitTypeSlug: "otro" })).toEqual({ ok: false, errorCode: "permit_type_unsupported" });
     expect(parse_capture_payload({ ...make_payload(), clientId: "no-uuid" })).toEqual({ ok: false, errorCode: "invalid_payload" });
     expect(parse_capture_payload({ ...make_payload(), schemaVersion: 99 })).toEqual({ ok: false, errorCode: "schema_unsupported" });
+  });
+});
+
+describe("order_capture_events", () => {
+  it("aplica primero las firmas de participantes y ejecutantes aunque el responsable haya firmado antes", () => {
+    const sign = (key: string, capturedAt: string) => ({ eventId: crypto.randomUUID(), type: "sign" as const, key, image: pngImage, capturedAt, contentHash: "h" });
+    const events = [
+      sign("executor", "2026-12-20T09:10:00.000Z"),
+      sign("participant_2", "2026-12-20T09:30:00.000Z"),
+      sign("participant_1", "2026-12-20T09:20:00.000Z"),
+      sign("executor_participant_1", "2026-12-20T09:40:00.000Z"),
+    ];
+    const keys = order_capture_events(events).map((event) => (event.type === "sign" ? event.key : ""));
+    expect(keys).toEqual(["participant_1", "participant_2", "executor_participant_1", "executor"]);
+    // La hora de captura de cada firma no se modifica.
+    expect(order_capture_events(events).find((event) => event.type === "sign" && event.key === "executor")?.capturedAt).toBe("2026-12-20T09:10:00.000Z");
   });
 });
