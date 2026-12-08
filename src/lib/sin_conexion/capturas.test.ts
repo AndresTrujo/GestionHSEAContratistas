@@ -237,6 +237,68 @@ describe("captura de alturas, caliente y confinado", () => {
   });
 });
 
+async function create_approved(slug: string): Promise<{ payload: CapturePayload; permitId: string }> {
+  const payload = make_payload({ permitTypeSlug: slug, entries: entries_for(slug) });
+  const created = await process_capture(session, payload, now);
+  if (created.status !== "synced") throw new Error("no se creó");
+  const repositories = get_repositories();
+  const permit = await repositories.permits.get_by_id(created.permitId);
+  if (!permit) throw new Error("sin permiso");
+  // La firma de rol necesita asignaciones por área; aquí se deja el permiso ya autorizado.
+  await repositories.permits.save({ ...permit, status: "approved", signatures: [{ key: "executor", employeeNumber: "FISE1", signedAt: "2026-12-20T09:05:00.000Z", capturedAt: "2026-12-20T09:05:00.000Z", origin: "offline", image: null }] });
+  return { payload, permitId: created.permitId };
+}
+
+describe("operación sin conexión (verificaciones, lecturas, movimientos, cierre)", () => {
+  it("firma la verificación 1 de alturas y luego cierra el permiso", async () => {
+    const { payload, permitId } = await create_approved("trabajos-en-alturas");
+    const hash = await compute_content_hash(payload.entries);
+    const verification = { eventId: crypto.randomUUID(), type: "sign" as const, key: "verification_1", image: pngImage, capturedAt: "2026-12-20T10:00:00.000Z", contentHash: hash };
+    const close = { eventId: crypto.randomUUID(), type: "close" as const, capturedAt: "2026-12-20T11:00:00.000Z" };
+    const result = await process_capture(session, { ...payload, events: [verification, close] }, now);
+    expect(result).toMatchObject({ status: "synced", events: [{ result: "aplicado" }, { result: "aplicado" }] });
+    const permit = await get_repositories().permits.get_by_id(permitId);
+    expect(permit?.status).toBe("closed");
+    expect(permit?.fields.closedAt).toBe("2026-12-20T11:00:00.000Z");
+    // Reenviar no repite nada.
+    const again = await process_capture(session, { ...payload, events: [verification, close] }, now);
+    expect(again).toMatchObject({ events: [{ result: "duplicado" }, { result: "duplicado" }] });
+  });
+
+  it("rechaza la verificación 2 sin la 1, y una verificación fuera de la vigencia del día", async () => {
+    const { payload } = await create_approved("trabajos-en-alturas");
+    const hash = await compute_content_hash(payload.entries);
+    const second = { eventId: crypto.randomUUID(), type: "sign" as const, key: "verification_2", image: pngImage, capturedAt: "2026-12-20T10:00:00.000Z", contentHash: hash };
+    const nextDay = { eventId: crypto.randomUUID(), type: "sign" as const, key: "verification_1", image: pngImage, capturedAt: "2026-12-21T10:00:00.000Z", contentHash: hash };
+    const result = await process_capture(session, { ...payload, events: [second, nextDay] }, new Date("2026-12-22T00:00:00.000Z"));
+    expect(result).toMatchObject({ status: "synced_with_issues", events: [{ errorCode: "order" }, { errorCode: "expired" }] });
+  });
+
+  it("registra la inspección posterior de trabajos calientes y cierra", async () => {
+    const { payload, permitId } = await create_approved("trabajos-calientes");
+    const event = { eventId: crypto.randomUUID(), type: "post_inspection" as const, result: "yes" as const, capturedAt: "2026-12-20T11:00:00.000Z" };
+    expect(await process_capture(session, { ...payload, events: [event] }, now)).toMatchObject({ status: "synced" });
+    expect((await get_repositories().permits.get_by_id(permitId))?.status).toBe("closed");
+  });
+
+  it("registra lecturas y respeta el límite y la evaluación médica en movimientos de confinados", async () => {
+    const { payload, permitId } = await create_approved("espacios-confinados");
+    const reading = { eventId: crypto.randomUUID(), type: "reading" as const, values: { o2: 20.9, co: 0, h2s: 0, lel: 0 }, capturedAt: "2026-12-20T10:00:00.000Z" };
+    const entry = { eventId: crypto.randomUUID(), type: "movement" as const, position: 1, kind: "entry" as const, capturedAt: "2026-12-20T10:05:00.000Z" };
+    const result = await process_capture(session, { ...payload, events: [reading, entry] }, now);
+    // La evaluación médica del ejecutante se hace en línea: sin ella la entrada se rechaza.
+    expect(result).toMatchObject({ status: "synced_with_issues", events: [{ result: "aplicado" }, { result: "rechazado", errorCode: "unfit" }] });
+    const permit = await get_repositories().permits.get_by_id(permitId);
+    expect(permit?.fields.reading2At).toBe("2026-12-20T10:00:00.000Z");
+
+    const repositories = get_repositories();
+    if (permit) await repositories.permits.save({ ...permit, fields: { ...permit.fields, medical1: "fit" } });
+    const retry = { ...entry, eventId: crypto.randomUUID() };
+    expect(await process_capture(session, { ...payload, events: [retry] }, now)).toMatchObject({ status: "synced" });
+    expect((await repositories.permits.get_by_id(permitId))?.fields.entry1At).toBe("2026-12-20T10:05:00.000Z");
+  });
+});
+
 describe("parse_capture_payload", () => {
   it("exige forma válida y solo el JSA", () => {
     expect(parse_capture_payload(make_payload()).ok).toBe(true);

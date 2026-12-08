@@ -129,11 +129,21 @@ export function get_purgeable(captures: readonly OfflineCapture[], nowIso: strin
   );
 }
 
-/** Agrega (o reemplaza, por apartado) la firma capturada; solo mientras la captura no se haya subido. */
+/**
+ * Agrega un evento a la captura: la firma de un mismo apartado se reemplaza, las demás operaciones se acumulan. Una
+ * captura ya subida vuelve a la cola para enviar solo lo nuevo (el servidor ignora los eventos que ya recibió).
+ */
+export function add_capture_event(capture: OfflineCapture, event: CaptureEvent): OfflineCapture {
+  if (capture.status === "enviando" || capture.status === "rechazado") throw new Error("La captura no admite eventos en este estado");
+  const events = [...capture.events.filter((item) => !(event.type === "sign" && item.type === "sign" && item.key === event.key)), event];
+  const wasUploaded = capture.status === "sincronizado" || capture.status === "con_observaciones";
+  return { ...capture, events, ...(wasUploaded ? { status: "pendiente" as const, lastError: null } : {}) };
+}
+
+/** Compatibilidad: firma de un apartado antes de subir. */
 export function add_sign_event(capture: OfflineCapture, event: CaptureSignEvent): OfflineCapture {
   if (capture.status !== "pendiente") throw new Error("Solo se firma una captura que aún no se sube");
-  const events = [...capture.events.filter((item) => item.key !== event.key), event];
-  return { ...capture, events };
+  return add_capture_event(capture, event);
 }
 
 /** Termina la captura de firmas: la captura entra a la cola de subida. */

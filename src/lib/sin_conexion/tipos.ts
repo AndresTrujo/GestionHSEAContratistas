@@ -95,7 +95,39 @@ export interface CaptureSignEvent {
   contentHash: string;
 }
 
-export type CaptureEvent = CaptureSignEvent;
+/** Lectura de atmósfera de un espacio confinado (valores por gas: o2, co, h2s, lel). */
+export interface CaptureReadingEvent {
+  eventId: string;
+  type: "reading";
+  values: Record<string, number>;
+  capturedAt: string;
+}
+
+/** Entrada o salida de un ejecutante (posición 1..n) de un espacio confinado. */
+export interface CaptureMovementEvent {
+  eventId: string;
+  type: "movement";
+  position: number;
+  kind: "entry" | "exit";
+  capturedAt: string;
+}
+
+/** Cierre del permiso de trabajos en alturas. */
+export interface CaptureCloseEvent {
+  eventId: string;
+  type: "close";
+  capturedAt: string;
+}
+
+/** Inspección posterior de trabajos calientes (si es "yes" cierra el permiso). */
+export interface CapturePostInspectionEvent {
+  eventId: string;
+  type: "post_inspection";
+  result: "yes" | "no";
+  capturedAt: string;
+}
+
+export type CaptureEvent = CaptureSignEvent | CaptureReadingEvent | CaptureMovementEvent | CaptureCloseEvent | CapturePostInspectionEvent;
 
 /** Cuerpo de `POST /api/sin-conexion/v1/capturas`. */
 export interface CapturePayload {

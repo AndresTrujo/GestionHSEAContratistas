@@ -20,6 +20,18 @@ const knownErrors = [
   "invalid_content",
   "clock_invalid",
   "content_mismatch",
+  "order",
+  "expired",
+  "status",
+  "unfit",
+  "atmosphere",
+  "inside",
+  "readings_full",
+  "reading",
+  "already_signed",
+  "key_unsupported",
+  "event_unsupported",
+  "role",
 ] as const;
 
 function is_known_error(code: string): code is (typeof knownErrors)[number] {
@@ -116,6 +128,21 @@ export function OfflineInbox() {
               <p className="text-sm text-neutral-dark">{t("captured", { date: new Date(capture.capturedAt).toLocaleString(locale) })}</p>
               {capture.lastError && <p className="mt-1 text-sm text-brand-navy">{describe_error(capture.lastError)}</p>}
               {capture.status === "pendiente" && capture.attempts > 0 && <p className="text-sm text-neutral-dark">{t("attempts", { count: capture.attempts })}</p>}
+              {(capture.result?.events ?? []).filter((event) => event.result === "rechazado").length > 0 && (
+                <div className="mt-1 text-sm text-brand-navy">
+                  <p className="font-bold">{t("eventsIssues")}</p>
+                  <ul className="list-disc pl-5">
+                    {(capture.result?.events ?? []).filter((event) => event.result === "rechazado").map((event) => (
+                      <li key={event.eventId}>{describe_error(event.errorCode ?? "unknown")}</li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {capture.permitTypeSlug !== jsaSlug && capture.status !== "rechazado" && capture.status !== "enviando" && (
+                <a className="mt-2 inline-block font-bold text-brand-navy underline" href={`/sin-conexion/operar?captura=${encodeURIComponent(capture.clientId)}`}>
+                  {t("operate")}
+                </a>
+              )}
               {capture.events.length > 0 && <p className="text-sm text-neutral-dark">{t("signaturesCount", { count: capture.events.length })}</p>}
               {capture.status === "pendiente" && capture.hold && (
                 <a className="mt-2 inline-block font-bold text-brand-navy underline" href={`/sin-conexion/firmar?captura=${encodeURIComponent(capture.clientId)}`}>
