@@ -28,9 +28,11 @@ import {
   require_permit_actor,
   type PermitActor,
 } from "./actor";
+import { apply_self_approval } from "./autoaprobacion";
 import { read_permit_area } from "./area";
 import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
 import { sign_step } from "./firma";
+import { get_required_approvals, is_self_approved } from "@/config/tipos_permiso";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
 const basePath = `/permisos-trabajo/${heightsSlug}`;
@@ -129,6 +131,7 @@ export async function create_heights_permit(formData: FormData): Promise<void> {
   const existing = await repositories.permits.list_by_type(heightsSlug);
   const year = new Date().getFullYear();
   fields.folio = `TA-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  const selfApproval = apply_self_approval(heightsSlug, fields, actor);
 
   const now = new Date().toISOString();
   const permit = await repositories.permits.save({
@@ -152,6 +155,7 @@ export async function create_heights_permit(formData: FormData): Promise<void> {
   await register_executor_participants(permit.id, executors, actor);
   await append_audit(permit.id, "crear", employeeNumber, {
     folio: String(fields.folio),
+    selfApprovalFise: selfApproval,
   });
   notify_permit_created(permit, employeeNumber);
   redirect(`${basePath}/${permit.id}`);
@@ -201,7 +205,9 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
       (item) =>
         find_heights_signature(permit, item.key)?.employeeNumber === employeeNumber,
     );
-    if (alreadySigned && actor.actorType === "EMPLEADO" && !actor.isAdmin) redirect(`${detailPath}?error=same_person`);
+    if (alreadySigned && actor.actorType === "EMPLEADO" && !actor.isAdmin && !is_self_approved(permit)) {
+      redirect(`${detailPath}?error=same_person`);
+    }
 
   } else if (isVerificationKey || isExtensionKey) {
     if (permit.status !== "approved") redirect(detailPath);
@@ -241,7 +247,7 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = heightsApprovalSignatures.every((item) =>
+  const allApproved = get_required_approvals(permit, heightsApprovalSignatures).every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = isApprovalKey && allApproved ? "approved" : permit.status;

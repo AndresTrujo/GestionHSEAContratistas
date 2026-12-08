@@ -91,19 +91,61 @@ const approvalSignatureOrder: Partial<Record<string, SignerRole[]>> = {
   "analisis-seguridad-jsa": ["executor", "operational_manager", "hsea"],
 };
 
+/**
+ * Autoautorización de Field Service (FISE): quien elabora el permiso con ese rol lo autoriza solo con su
+ * propia firma. Por formato: el rol que firma el autor y los roles de autorización que NO forman parte del
+ * flujo. El vigía y el cierre de HSEA de confinados siguen firmables (los firma el propio autor, D9).
+ */
+const selfApprovalRules: Partial<Record<string, { firstRole: SignerRole; skippedRoles: SignerRole[] }>> = {
+  "trabajos-calientes": { firstRole: "executor", skippedRoles: ["operational_manager", "tfs_executor", "hsea"] },
+  "trabajos-en-alturas": { firstRole: "executor", skippedRoles: ["operational_manager", "medical_service", "hsea"] },
+  "espacios-confinados": { firstRole: "requester", skippedRoles: ["operational_manager", "medical_service"] },
+  "analisis-seguridad-jsa": { firstRole: "executor", skippedRoles: ["operational_manager", "hsea"] },
+};
+
+/** Permiso de un formato con autoautorización elaborado por Field Service. Se fija al crearlo (`selfApprovalFise`). */
+export function is_self_approved(permit: WorkPermit): boolean {
+  return permit.fields.selfApprovalFise === true && selfApprovalRules[permit.permitTypeSlug] !== undefined;
+}
+
+/** Rol cuya firma autoriza el permiso cuando lo autoriza Field Service; null si el formato no lo admite. */
+export function get_self_approval_role(permitTypeSlug: string): SignerRole | null {
+  return selfApprovalRules[permitTypeSlug]?.firstRole ?? null;
+}
+
+/** ¿Esta firma de autorización queda fuera del flujo porque el permiso lo autoriza Field Service? */
+export function is_approval_skipped(permit: WorkPermit, key: string): boolean {
+  return is_self_approved(permit) && (selfApprovalRules[permit.permitTypeSlug]?.skippedRoles.includes(key as SignerRole) ?? false);
+}
+
+/** Aprobaciones de la lista de un formato que el permiso requiere: todas, o solo la del autor si es Field Service. */
+export function get_required_approvals<T extends { key: string }>(permit: WorkPermit, approvals: readonly T[]): T[] {
+  if (!is_self_approved(permit)) return [...approvals];
+  const firstRole = get_self_approval_role(permit.permitTypeSlug);
+  return approvals.filter((item) => item.key === firstRole);
+}
+
+/** ¿Quien actúa es quien elaboró el permiso? (empleado TFS; los usuarios de proveedor no autoautorizan.) */
+export function is_permit_author(permit: WorkPermit, actorId: string): boolean {
+  return permit.requestedByEmployeeNumber !== "" && permit.requestedByEmployeeNumber === actorId;
+}
+
 /** Indica si una firma de autorización es la siguiente que corresponde registrar. */
 export function is_next_approval_signature(permit: WorkPermit, key: string): boolean {
   if (permit.permitTypeSlug === "trabajos-calientes" && key === "tfs_executor" && permit.fields.requiresTfsWorkSignature === false) {
     return false;
   }
   // JSA de Field Service: solo firma el responsable del trabajo; el área y HSE no forman parte del flujo.
-  if (is_jsa_self_approved(permit) && (key === "operational_manager" || key === "hsea")) return false;
+  if (is_self_approved(permit) && selfApprovalRules[permit.permitTypeSlug]?.skippedRoles.includes(key as SignerRole)) {
+    return false;
+  }
   const order = approvalSignatureOrder[permit.permitTypeSlug];
   if (!order) return true;
 
-  const effectiveOrder = permit.permitTypeSlug === "trabajos-calientes" && permit.fields.requiresTfsWorkSignature === false
+  const effectiveOrder = (permit.permitTypeSlug === "trabajos-calientes" && permit.fields.requiresTfsWorkSignature === false
     ? order.filter((role) => role !== "tfs_executor")
-    : order;
+    : order
+  ).filter((role) => !(is_self_approved(permit) && selfApprovalRules[permit.permitTypeSlug]?.skippedRoles.includes(role)));
   const position = effectiveOrder.indexOf(key as SignerRole);
   // Firmas adicionales (verificaciones, participantes y cierre HSEA de confinados)
   // mantienen sus reglas propias y no forman parte de la secuencia de autorización.

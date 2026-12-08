@@ -3,7 +3,7 @@ import { confinedApprovalSignatures, confinedClosingSignature, confinedSlug } fr
 import { get_jsa_participants, get_jsa_required_approvals, get_participant_key, jsaSlug } from "./jsa";
 import { stopSignatures, stopSlug } from "./observacion_stop";
 import { heightsApprovalSignatures, heightsSlug } from "./trabajos_alturas";
-import { is_next_approval_signature } from "./tipos_permiso";
+import { get_required_approvals, is_next_approval_signature } from "./tipos_permiso";
 import { hotWorkApprovalSignatures, hotWorkSlug } from "./trabajos_calientes";
 
 /**
@@ -31,10 +31,11 @@ export interface ExpectedSignature {
  * (el ingreso de teléfono celular queda fuera). Las verificaciones durante el trabajo no se notifican.
  */
 const expectedSignaturesByType: Record<string, (permit: WorkPermit) => Partial<Record<PermitStatus, ExpectedSignature[]>>> = {
-  [hotWorkSlug]: () => ({ submitted: [...hotWorkApprovalSignatures] }),
-  [heightsSlug]: () => ({ submitted: [...heightsApprovalSignatures] }),
-  [confinedSlug]: () => ({
-    submitted: [...confinedApprovalSignatures],
+  // Si lo autoriza Field Service, no se espera (ni se avisa) al área, servicio médico ni HSE.
+  [hotWorkSlug]: (permit) => ({ submitted: get_required_approvals(permit, hotWorkApprovalSignatures) }),
+  [heightsSlug]: (permit) => ({ submitted: get_required_approvals(permit, heightsApprovalSignatures) }),
+  [confinedSlug]: (permit) => ({
+    submitted: get_required_approvals(permit, confinedApprovalSignatures),
     // El cierre de HSEA se habilita una vez aprobado el permiso.
     approved: [confinedClosingSignature],
   }),

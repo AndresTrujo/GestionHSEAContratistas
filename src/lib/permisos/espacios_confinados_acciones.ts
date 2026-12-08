@@ -34,9 +34,11 @@ import {
   require_permit_actor,
   type PermitActor,
 } from "./actor";
+import { apply_self_approval } from "./autoaprobacion";
 import { read_permit_area } from "./area";
 import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
 import { sign_step } from "./firma";
+import { get_required_approvals, is_self_approved } from "@/config/tipos_permiso";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
 const basePath = `/permisos-trabajo/${confinedSlug}`;
@@ -182,6 +184,7 @@ export async function create_confined_permit(formData: FormData): Promise<void> 
   const existing = await repositories.permits.list_by_type(confinedSlug);
   const year = new Date().getFullYear();
   fields.folio = `EC-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  const selfApproval = apply_self_approval(confinedSlug, fields, actor);
 
   const permit = await repositories.permits.save({
     id: crypto.randomUUID(),
@@ -202,6 +205,7 @@ export async function create_confined_permit(formData: FormData): Promise<void> 
   await register_executor_participants(permit.id, executors, actor);
   await append_audit(permit.id, "crear", employeeNumber, {
     folio: String(fields.folio),
+    selfApprovalFise: selfApproval,
     initialReadingOutOfLimits: is_reading_out_of_limits(permit, 1),
   });
   notify_permit_created(permit, employeeNumber);
@@ -233,7 +237,7 @@ export async function sign_confined_permit(formData: FormData): Promise<void> {
   if (find_confined_signature(permit, key)) redirect(detailPath);
 
   // Segregación: una misma persona no puede firmar dos roles del permiso.
-  if (!isExecutorParticipantKey && actor.actorType === "EMPLEADO" && !actor.isAdmin && permit.signatures.some((item) => item.employeeNumber === employeeNumber)) {
+  if (!isExecutorParticipantKey && actor.actorType === "EMPLEADO" && !actor.isAdmin && !is_self_approved(permit) && permit.signatures.some((item) => item.employeeNumber === employeeNumber)) {
     redirect(`${detailPath}?error=same_person`);
   }
 
@@ -266,7 +270,7 @@ export async function sign_confined_permit(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = confinedApprovalSignatures.every((item) =>
+  const allApproved = get_required_approvals(permit, confinedApprovalSignatures).every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = isClosingKey ? "closed" : isApprovalKey && allApproved ? "approved" : permit.status;

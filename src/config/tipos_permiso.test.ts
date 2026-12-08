@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 import type { WorkPermit } from "@/domain/permisos";
-import { is_next_approval_signature } from "./tipos_permiso";
+import {
+  get_required_approvals,
+  get_self_approval_role,
+  is_approval_skipped,
+  is_next_approval_signature,
+  is_permit_author,
+  is_self_approved,
+} from "./tipos_permiso";
 
 function make_permit(
   permitTypeSlug: string,
@@ -137,5 +144,57 @@ describe("JSA autorizado por Field Service", () => {
     add_signature(permit, "participant_1");
     add_signature(permit, "participant_2");
     expect(is_next_approval_signature(permit, "operational_manager")).toBe(true);
+  });
+});
+
+describe("autoautorización de Field Service", () => {
+  const approvals = {
+    "trabajos-en-alturas": { first: "executor", skipped: ["operational_manager", "medical_service", "hsea"] },
+    "trabajos-calientes": { first: "executor", skipped: ["operational_manager", "tfs_executor", "hsea"] },
+    "espacios-confinados": { first: "requester", skipped: ["operational_manager", "medical_service"] },
+    "analisis-seguridad-jsa": { first: "executor", skipped: ["operational_manager", "hsea"] },
+  } as const;
+
+  it.each(Object.entries(approvals))("%s: solo la firma del autor autoriza y las demás quedan fuera", (type, rule) => {
+    const permit = make_permit(type);
+    permit.fields.selfApprovalFise = true;
+    expect(is_self_approved(permit)).toBe(true);
+    expect(get_self_approval_role(type)).toBe(rule.first);
+    const list = [{ key: rule.first }, ...rule.skipped.map((key) => ({ key }))];
+    expect(get_required_approvals(permit, list).map((item) => item.key)).toEqual([rule.first]);
+    for (const key of rule.skipped) {
+      expect(is_approval_skipped(permit, key)).toBe(true);
+      expect(is_next_approval_signature(permit, key)).toBe(false);
+    }
+    if (type !== "analisis-seguridad-jsa") expect(is_next_approval_signature(permit, rule.first)).toBe(true);
+  });
+
+  it("un permiso normal conserva el flujo completo", () => {
+    const permit = make_permit("trabajos-en-alturas");
+    expect(is_self_approved(permit)).toBe(false);
+    expect(is_approval_skipped(permit, "hsea")).toBe(false);
+    expect(is_next_approval_signature(permit, "operational_manager")).toBe(false);
+    add_signature(permit, "executor");
+    expect(is_next_approval_signature(permit, "operational_manager")).toBe(true);
+  });
+
+  it("el vigía de confinados sigue firmable por el autor tras su autorización", () => {
+    const permit = make_permit("espacios-confinados");
+    permit.fields.selfApprovalFise = true;
+    expect(is_next_approval_signature(permit, "lookout")).toBe(false);
+    add_signature(permit, "requester");
+    expect(is_next_approval_signature(permit, "lookout")).toBe(true);
+  });
+
+  it("el flag no aplica a formatos sin autoautorización", () => {
+    const permit = make_permit("ingreso-telefono-celular");
+    permit.fields.selfApprovalFise = true;
+    expect(is_self_approved(permit)).toBe(false);
+  });
+
+  it("solo el autor se reconoce como tal", () => {
+    const permit = make_permit("trabajos-en-alturas");
+    expect(is_permit_author(permit, "100")).toBe(true);
+    expect(is_permit_author(permit, "200")).toBe(false);
   });
 });

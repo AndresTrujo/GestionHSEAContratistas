@@ -256,6 +256,12 @@ export const en: Messages = {
     confirm: "Confirm signature",
     signing: "Signing…",
   },
+  fieldService: {
+    notice:
+      "<strong>Field Service authorization.</strong> This permit was prepared by Field Service staff: it is authorized with the signature of its author. It does not require the signatures of the area lead, medical service or HSE; the verifications and later steps are also signed by its author.",
+    skipped: "Not required: Field Service authorization",
+    owner: "This permit is authorized by Field Service: only its author can sign the authorization.",
+  },
   signErrors: {
     order: "You must wait for the previous person in charge to sign (execution, area and HSE).",
     firma_SIN_AREA: "This permit has no area assigned, so it cannot be signed by role.",
@@ -268,6 +274,7 @@ export const en: Messages = {
     firma_PERSONA_YA_FIRMO_OTRO_ROL: "The same person cannot sign two roles of the permit.",
     firma_SEMAFORO_NO_VERDE: "Your document traffic light must be green to sign.",
     firma_NO_ES_HSEA: "Only HSEA department staff can sign the verifications.",
+    firma_SOLO_AUTOR_FISE: "This permit is authorized by Field Service: only its author can sign the authorization.",
     firma_CUENTA_SIN_COLABORADOR:
       "Your account is not linked to a worker, and this role is signed by a worker with a green traffic light. Ask HSEA to link it.",
     firma_SOLO_COLABORADOR_PROVEEDOR:
