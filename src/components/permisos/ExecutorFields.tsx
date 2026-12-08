@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
-import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
+import type { ExecutorFormOptions, TfsEmployeeOption } from "@/lib/permisos/ejecutantes";
 import { TfsEmployeePicker } from "./TfsEmployeePicker";
 
 interface ExecutorFieldsProps {
@@ -13,10 +13,12 @@ interface ExecutorFieldsProps {
   startPosition?: number;
   initialProviderId?: string | null;
   requireExecutor?: boolean;
+  /** Búsqueda de empleados TFS; sin conexión se inyecta una sobre el paquete descargado. */
+  search_employees?: (query: string) => Promise<TfsEmployeeOption[]>;
 }
 
 /** Muestra seis ejecutantes inicialmente y agrega dos espacios al completar todos los visibles. */
-export function ExecutorFields({ options, maxExecutors, requiredWorkType, startPosition = 0, initialProviderId = null, requireExecutor = true }: ExecutorFieldsProps) {
+export function ExecutorFields({ options, maxExecutors, requiredWorkType, startPosition = 0, initialProviderId = null, requireExecutor = true, search_employees }: ExecutorFieldsProps) {
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
   const [providerId, set_provider_id] = useState(initialProvider);
   const [visibleCount, set_visible_count] = useState(Math.min(maxExecutors, 100 - startPosition));
@@ -56,7 +58,7 @@ export function ExecutorFields({ options, maxExecutors, requiredWorkType, startP
             return (
               <div key={position}>
                 <label htmlFor={`executor${position}`} className={labelClass}>{hint}</label>
-                <TfsEmployeePicker id={`executor${position}`} name={`executorTfs${position}`} required={requireExecutor && index === 0} on_value_change={(value) => update_position(position, value)} />
+                <TfsEmployeePicker id={`executor${position}`} name={`executorTfs${position}`} required={requireExecutor && index === 0} on_value_change={(value) => update_position(position, value)} search={search_employees} />
               </div>
             );
           }

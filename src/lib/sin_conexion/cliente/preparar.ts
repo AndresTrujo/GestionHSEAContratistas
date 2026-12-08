@@ -2,7 +2,7 @@ import { offlineApiBase, type OfflinePackage, type OfflinePackageResponse } from
 import { get_offline_store } from "./base_local";
 
 /** Páginas del modo sin conexión que se guardan en caché para abrirlas sin red. */
-export const offlinePagePaths = ["/sin-conexion", "/sin-conexion/jsa/nuevo", "/sin-conexion/bandeja", "/sin-conexion/firmar"];
+export const offlinePagePaths = ["/sin-conexion", "/sin-conexion/jsa/nuevo", "/sin-conexion/bandeja", "/sin-conexion/firmar", "/sin-conexion/alturas/nuevo", "/sin-conexion/caliente/nuevo", "/sin-conexion/confinado/nuevo"];
 
 /** Caché donde el service worker (src/app/sw.ts) busca las páginas del modo sin conexión. */
 const offlinePagesCache = "paginas-sin-conexion";

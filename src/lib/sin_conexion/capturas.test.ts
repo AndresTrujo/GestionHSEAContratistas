@@ -8,6 +8,9 @@ vi.mock("@/lib/notificaciones/avisos", () => ({ notify_permit_created: () => und
 
 import type { EmployeeSession } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { confinedChecklistIds, confinedGases, confinedRiskCategories, get_confined_check_field } from "@/config/espacios_confinados";
+import { get_heights_checklist_field, heightsChecklistItems } from "@/config/trabajos_alturas";
+import { get_checklist_field, hotWorkChecklistItems } from "@/config/trabajos_calientes";
 import { create_offline_grant } from "./autorizacion";
 import { compute_content_hash } from "./entradas";
 import { parse_capture_payload, process_capture } from "./capturas";
@@ -154,6 +157,83 @@ describe("firmas capturadas sin conexión", () => {
     };
     const result = await process_capture(session, payload, now);
     expect(result).toMatchObject({ status: "synced_with_issues", events: [{ eventId, result: "rechazado", errorCode: "content_mismatch" }] });
+  });
+});
+
+const headerEntries: [string, string][] = [
+  ["date", "2026-12-20"],
+  ["workArea", "Planta"],
+  ["startTime", "08:00"],
+  ["endTime", "12:00"],
+  ["executor1", "Ejecutante Uno"],
+  ["departmentId", "24"],
+];
+
+function entries_for(slug: string): [string, string][] {
+  if (slug === "trabajos-en-alturas") {
+    return [
+      ...headerEntries,
+      ["department", "TFS"],
+      ["description", "Trabajo en techo"],
+      ...heightsChecklistItems.map((item): [string, string] => [get_heights_checklist_field(item.id), "yes"]),
+    ];
+  }
+  if (slug === "trabajos-calientes") {
+    return [
+      ...headerEntries,
+      ["department", "TFS"],
+      ["description", "Soldadura"],
+      ["requesterName", "Solicitante"],
+      ["requesterPosition", "Técnico"],
+      ["activities", "welding"],
+      ...hotWorkChecklistItems.map((item): [string, string] => [get_checklist_field(item.number), "yes"]),
+    ];
+  }
+  return [
+    ...headerEntries,
+    ["company", "TFS"],
+    ["task", "Inspección"],
+    ["spaceNumber", "T-1"],
+    ["riskType", "I"],
+    ["location", "Tanque"],
+    ["position", "Dentro"],
+    ["emergencyContact", "Contacto"],
+    ["emergencyPhone", "5555555555"],
+    ["monitoringMode", "permanent"],
+    ["airChanges", "10"],
+    ["ventilationTime", "00:30"],
+    ...confinedRiskCategories.map((category): [string, string] => [category.key, "none"]),
+    ...confinedChecklistIds.map((id): [string, string] => [get_confined_check_field(id), "yes"]),
+    ...confinedGases.map((gas): [string, string] => [`initial_${gas.key}`, "0"]),
+  ];
+}
+
+describe("captura de alturas, caliente y confinado", () => {
+  for (const slug of ["trabajos-en-alturas", "trabajos-calientes", "espacios-confinados"]) {
+    it(`crea ${slug} con origen offline una sola vez`, async () => {
+      const payload = make_payload({ permitTypeSlug: slug, entries: entries_for(slug) });
+      const first = await process_capture(session, payload, now);
+      expect(first).toMatchObject({ status: "synced" });
+      if (first.status !== "synced") return;
+      const permit = await get_repositories().permits.get_by_id(first.permitId);
+      expect(permit).toMatchObject({ permitTypeSlug: slug, offline: { clientId: payload.clientId } });
+      expect(permit?.fields.selfApprovalFise).toBe(true);
+      const again = await process_capture(session, payload, now);
+      expect(again).toMatchObject({ status: "synced", permitId: first.permitId });
+    });
+  }
+
+  it("rechaza una firma de rol sin autorización por área, sin dejar de crear el permiso", async () => {
+    const slug = "trabajos-en-alturas";
+    const entries = entries_for(slug);
+    const base = make_payload({ permitTypeSlug: slug, entries });
+    const eventId = crypto.randomUUID();
+    const payload: CapturePayload = {
+      ...base,
+      events: [{ eventId, type: "sign", key: "executor", image: pngImage, capturedAt: "2026-12-20T09:30:00.000Z", contentHash: await compute_content_hash(entries) }],
+    };
+    const result = await process_capture(session, payload, now);
+    expect(result.status).toBe("synced_with_issues");
   });
 });
 

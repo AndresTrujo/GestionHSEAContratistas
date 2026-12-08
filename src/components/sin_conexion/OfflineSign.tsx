@@ -5,6 +5,8 @@ import { useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
 import { OfflineSignaturePad } from "./OfflineSignaturePad";
 import { OfflineOwnerContext } from "./OfflineShell";
+import { get_self_approval_role } from "@/config/tipos_permiso";
+import { jsaSlug } from "@/config/jsa";
 import { compute_content_hash } from "@/lib/sin_conexion/entradas";
 import { get_offline_store } from "@/lib/sin_conexion/cliente/base_local";
 import { add_sign_event, release_capture, type OfflineCapture } from "@/lib/sin_conexion/cliente/estados";
@@ -36,8 +38,10 @@ export function OfflineSign() {
   }
 
   const values = new Map(capture.entries);
-  const rows: SignRow[] = [{ key: "executor", label: t("executor") }];
-  for (let position = 1; position <= 100; position += 1) {
+  const isJsa = capture.permitTypeSlug === jsaSlug;
+  const rows: SignRow[] = [{ key: isJsa ? "executor" : (get_self_approval_role(capture.permitTypeSlug) ?? "executor"), label: isJsa ? t("executor") : t("authorization") }];
+  // Los ejecutantes de los demás permisos firman después, en línea; los participantes del JSA firman aquí (D4).
+  for (let position = 1; isJsa && position <= 100; position += 1) {
     const employeeNumber = values.get(`participantEmployee${position}`);
     const staffId = values.get(`participantStaff${position}`);
     const providerId = Number(values.get("providerId") ?? "");

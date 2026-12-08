@@ -2,44 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { checklistAnswerLabels } from "@/config/trabajos_calientes";
-import {
-  confinedApprovalSignatures,
-  confinedChecklistIds,
-  confinedClosingSignature,
-  confinedGases,
-  confinedMaxExecutors,
-  confinedReadingCount,
-  confinedRiskCategories,
-  confinedSlug,
-  find_confined_signature,
-  get_confined_check_field,
-  get_confined_executors,
-  get_confined_valid_until,
-  get_reading_count,
-  get_reading_field,
-  is_out_of_limits,
-  is_reading_out_of_limits,
-} from "@/config/espacios_confinados";
+import { confinedApprovalSignatures, confinedClosingSignature, confinedGases, confinedReadingCount, confinedSlug, find_confined_signature, get_confined_executors, get_confined_valid_until, get_reading_count, get_reading_field, is_out_of_limits, is_reading_out_of_limits } from "@/config/espacios_confinados";
 import type { AuditAction } from "@/domain/auditoria";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_session } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { notify_permit_created, notify_permit_signed } from "@/lib/notificaciones/avisos";
-import {
-  can_access_permit,
-  can_sign_key,
-  employee_actor,
-  get_actor_type,
-  require_permit_actor,
-  type PermitActor,
-} from "./actor";
-import { apply_self_approval } from "./autoaprobacion";
-import { read_permit_area } from "./area";
-import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
+import { notify_permit_signed } from "@/lib/notificaciones/avisos";
+import { can_access_permit, can_sign_key, employee_actor, get_actor_type, require_permit_actor, type PermitActor } from "./actor";
+import { can_sign_participant } from "./ejecutantes";
 import { sign_step } from "./firma";
 import { get_required_approvals, is_self_approved } from "@/config/tipos_permiso";
-import { resolve_requester_unit } from "./unidad_solicitante";
+import { create_confined_record } from "./espacios_confinados_servicio";
 
 const basePath = `/permisos-trabajo/${confinedSlug}`;
 const pngDataUrlPrefix = "data:image/png;base64,";
@@ -97,119 +70,9 @@ function is_expired(permit: WorkPermit): boolean {
 
 export async function create_confined_permit(formData: FormData): Promise<void> {
   const actor = await require_permit_actor();
-  const employeeNumber = actor.actorId;
-  const repositories = get_repositories();
-  const failure = `${basePath}/nuevo?error=incomplete`;
-
-  const fields: WorkPermit["fields"] = {
-    // Lo elegido en el selector si es una opción permitida; si no, el de su perfil.
-    company: await resolve_requester_unit(formData, "company"),
-    date: read_text(formData, "date"),
-    workArea: read_text(formData, "workArea"),
-    task: read_text(formData, "task"),
-    spaceNumber: read_text(formData, "spaceNumber"),
-    riskType: read_text(formData, "riskType"),
-    location: read_text(formData, "location"),
-    position: read_text(formData, "position"),
-    emergencyContact: read_text(formData, "emergencyContact"),
-    emergencyPhone: read_text(formData, "emergencyPhone"),
-    startTime: read_text(formData, "startTime"),
-    endTime: read_text(formData, "endTime"),
-    monitoringMode: read_text(formData, "monitoringMode"),
-  };
-  if (Object.values(fields).some((value) => !value)) redirect(failure);
-  if (fields.riskType !== "I" && fields.riskType !== "II") redirect(failure);
-  if (fields.monitoringMode !== "permanent" && fields.monitoringMode !== "periodic") {
-    redirect(failure);
-  }
-
-  if (fields.monitoringMode === "periodic") {
-    const frequency = read_number(formData, "monitoringFrequency");
-    if (frequency === null || frequency === 0) redirect(failure);
-    fields.monitoringFrequency = frequency;
-  }
-
-  const executors = await read_executors(formData, actor, confinedSlug, confinedMaxExecutors);
-  if (!executors.ok) redirect(`${basePath}/nuevo?error=${executors.errorCode}`);
-  executors.names.forEach((name, index) => {
-    fields[`executor${index + 1}`] = name;
-  });
-  const executorCount = executors.names.filter(Boolean).length;
-  const submittedExecutorCount = Number(read_text(formData, "executorCount"));
-  fields.executorCount = Number.isInteger(submittedExecutorCount) && submittedExecutorCount >= 6
-    ? Math.min(submittedExecutorCount, 100)
-    : 6;
-  if (executorCount === 0) redirect(failure);
-
-  // Cada categoría de riesgo requiere al menos una opción ("No aplica" incluida).
-  for (const category of confinedRiskCategories) {
-    const validSlugs: string[] = category.items.map((item) => item.slug);
-    const selected = formData
-      .getAll(category.key)
-      .filter((value): value is string => typeof value === "string")
-      .filter((value) => validSlugs.includes(value));
-    if (selected.length === 0) redirect(failure);
-    fields[category.key] = selected.join(",");
-  }
-
-  const validAnswers: string[] = Object.keys(checklistAnswerLabels);
-  for (const id of confinedChecklistIds) {
-    const answer = read_text(formData, get_confined_check_field(id));
-    if (!validAnswers.includes(answer)) redirect(failure);
-    fields[get_confined_check_field(id)] = answer;
-  }
-  fields.otherEquipment1 = read_text(formData, "otherEquipment1");
-  fields.otherEquipment2 = read_text(formData, "otherEquipment2");
-
-  if (fields[get_confined_check_field("q8")] === "yes") {
-    const airChanges = read_number(formData, "airChanges");
-    const ventilationTime = read_text(formData, "ventilationTime");
-    if (airChanges === null || !ventilationTime) redirect(failure);
-    fields.ventilationTime = ventilationTime;
-    fields.airChanges = airChanges;
-  }
-
-  // Lectura inicial de la atmósfera (obligatoria antes de autorizar la entrada).
-  const now = new Date().toISOString();
-  for (const gas of confinedGases) {
-    const value = read_number(formData, `initial_${gas.key}`);
-    if (value === null) redirect(failure);
-    fields[get_reading_field(1, gas.key)] = value;
-  }
-  fields.reading1At = now;
-  fields.reading1By = employeeNumber;
-
-  const selectedArea = await read_permit_area(formData);
-  if (!selectedArea) redirect(`${basePath}/nuevo?error=incomplete`);
-  const existing = await repositories.permits.list_by_type(confinedSlug);
-  const year = new Date().getFullYear();
-  fields.folio = `EC-${year}-${String(existing.length + 1).padStart(4, "0")}`;
-  const selfApproval = apply_self_approval(confinedSlug, fields, actor);
-
-  const permit = await repositories.permits.save({
-    id: crypto.randomUUID(),
-    permitTypeSlug: confinedSlug,
-    status: "submitted",
-    requestedByEmployeeNumber: actor.actorType === "EMPLEADO" ? employeeNumber : "",
-    requestedByProviderUserId: actor.providerUserId,
-    providerId: executors.providerId,
-    area: selectedArea.area,
-    signatures: [],
-    fields,
-    createdAt: now,
-    createdBy: employeeNumber,
-    updatedAt: now,
-    updatedBy: employeeNumber,
-  });
-
-  await register_executor_participants(permit.id, executors, actor);
-  await append_audit(permit.id, "crear", employeeNumber, {
-    folio: String(fields.folio),
-    selfApprovalFise: selfApproval,
-    initialReadingOutOfLimits: is_reading_out_of_limits(permit, 1),
-  });
-  notify_permit_created(permit, employeeNumber);
-  redirect(`${basePath}/${permit.id}`);
+  const result = await create_confined_record(formData, actor);
+  if (!result.ok) redirect(`${basePath}/nuevo?error=${result.errorCode}`);
+  redirect(`${basePath}/${result.permit.id}`);
 }
 
 /** Firma de autorización o firma final de HSEA al concluir el trabajo. */

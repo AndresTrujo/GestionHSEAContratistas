@@ -39,6 +39,7 @@ export const sinConexionEs = {
       refreshing: "Actualizando…",
       refreshed: "Datos actualizados.",
       pendingCount: "Pendientes de subir: {count}",
+      newPermits: "Nuevo permiso",
     },
     prepare: {
       title: "Trabajo sin conexión",
@@ -68,6 +69,8 @@ export const sinConexionEs = {
       folio: "Folio: {folio}",
       editResend: "Editar y reenviar",
       continueSigning: "Continuar con las firmas",
+      captureAgain: "Capturar de nuevo",
+      discard: "Descartar",
       signaturesCount: "Firmas capturadas: {count}",
       attempts: "Intentos: {count}",
       status: {
@@ -93,8 +96,9 @@ export const sinConexionEs = {
     },
     sign: {
       title: "Firmas",
-      intro: "JSA {folio}: firma tú como responsable del trabajo y pide a cada participante que firme en este dispositivo. Lo que no se firme aquí se firma después con conexión.",
+      intro: "Folio {folio}: firma tú la autorización y, en el JSA, pide a cada participante que firme en este dispositivo. Lo que no se firme aquí se firma después con conexión.",
       executor: "Responsable del trabajo (tú)",
+      authorization: "Autorización (tú, Field Service)",
       participant: "Participante {position}: {name}",
       sign: "Firmar",
       resign: "Firmar de nuevo",
@@ -156,6 +160,7 @@ export const sinConexionEn: typeof sinConexionEs = {
       refreshing: "Updating…",
       refreshed: "Data updated.",
       pendingCount: "Pending to upload: {count}",
+      newPermits: "New permit",
     },
     prepare: {
       title: "Offline work",
@@ -185,6 +190,8 @@ export const sinConexionEn: typeof sinConexionEs = {
       folio: "Folio: {folio}",
       editResend: "Edit and resend",
       continueSigning: "Continue with signatures",
+      captureAgain: "Capture again",
+      discard: "Discard",
       signaturesCount: "Signatures captured: {count}",
       attempts: "Attempts: {count}",
       status: {
@@ -210,8 +217,9 @@ export const sinConexionEn: typeof sinConexionEs = {
     },
     sign: {
       title: "Signatures",
-      intro: "JSA {folio}: sign as the person responsible for the job and ask each participant to sign on this device. Anything not signed here is signed later when online.",
+      intro: "Folio {folio}: sign the authorization yourself and, in the JSA, ask each participant to sign on this device. Anything not signed here is signed later when online.",
       executor: "Person responsible for the job (you)",
+      authorization: "Authorization (you, Field Service)",
       participant: "Participant {position}: {name}",
       sign: "Sign",
       resign: "Sign again",
