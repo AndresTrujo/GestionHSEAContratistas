@@ -133,6 +133,9 @@ interface RoleSignatureRow {
   firmado_en: Date;
   imagen_firma: string | null;
   nombre_firmante: string;
+  capturada_en: Date | null;
+  origen: string;
+  capturada_por: string | null;
 }
 
 /**
@@ -149,6 +152,7 @@ async function load_role_signatures(
   // Los ids viajan como un arreglo JSON (OPENJSON) para no toparse con el límite de 2100 parámetros.
   const { rows } = await db.query<RoleSignatureRow>(
     `SELECT permiso_id, rol_firma, no_empleado, usuario_proveedor_id, firmado_en, nombre_firmante,
+            capturada_en, origen, capturada_por,
             ${includeImages ? "imagen_firma" : "CAST(NULL AS nvarchar(max)) AS imagen_firma"}
        FROM firmas_permiso WHERE permiso_id IN (SELECT value FROM OPENJSON($1)) ORDER BY id`,
     [JSON.stringify(permitIds)],
@@ -161,6 +165,9 @@ async function load_role_signatures(
       employeeName: row.nombre_firmante,
       signedAt: row.firmado_en.toISOString(),
       image: row.imagen_firma,
+      ...(row.origen === "offline" && row.capturada_en
+        ? { capturedAt: row.capturada_en.toISOString(), origin: "offline" as const, capturedBy: row.capturada_por ?? undefined }
+        : {}),
     });
     result.set(row.permiso_id, list);
   }

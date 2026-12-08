@@ -192,7 +192,7 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
         const signed = await sign_jsa_record(permit.id, event.key, event.image, actor, info);
         if (!signed.ok) errorCode = signed.target === "detail" ? (signed.errorCode ?? "rejected") : "rejected";
       } else {
-        const signed = await sign_permit_offline(permit.id, event.key, event.image, actor, info);
+        const signed = await sign_permit_offline(permit.id, event.key, event.image, actor, info, event.extension);
         if (!signed.ok) errorCode = signed.errorCode;
       }
     } else {

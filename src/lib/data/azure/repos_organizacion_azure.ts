@@ -1241,8 +1241,9 @@ export function create_organization_repositories_azure(): OrganizationRepositori
               `INSERT INTO firmas_permiso
                  (permiso_id, rol_firma, firmante_tipo, no_empleado, usuario_proveedor_id,
                   linea_mando_id, departamento_id, subdepartamento_id, empleado_rol_id, cargo_area_id,
-                  credencial_firma_id, nombre_firmante, puesto_firmante, hash_documento, imagen_firma)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15);
+                  credencial_firma_id, nombre_firmante, puesto_firmante, hash_documento, imagen_firma,
+                  capturada_en, origen, capturada_por)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18);
                SELECT * FROM firmas_permiso WHERE id = SCOPE_IDENTITY();`,
               [
                 input.permitId,
@@ -1260,6 +1261,9 @@ export function create_organization_repositories_azure(): OrganizationRepositori
                 signerJobTitle,
                 input.documentHash,
                 input.image,
+                input.capture?.capturedAt ?? null,
+                input.capture ? "offline" : "online",
+                input.capture?.capturedBy ?? null,
               ],
             );
             const row = rows[0];

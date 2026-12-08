@@ -4,7 +4,7 @@ import { useContext, useEffect, useState, type FormEvent } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from "@/components/administracion/estilos";
 import { confinedClosingSignature, confinedGases, confinedReadingCount, confinedSlug } from "@/config/espacios_confinados";
-import { heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
+import { heightsMaxExtensionHours, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
 import { hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
 import { OfflineOwnerContext } from "./OfflineShell";
 import { OfflineSignaturePad } from "./OfflineSignaturePad";
@@ -38,6 +38,7 @@ export function OfflineOperate() {
   const { loading, stored } = useContext(OfflineOwnerContext);
   const [capture, set_capture] = useState<OfflineCapture | null | undefined>(undefined);
   const [error, set_error] = useState<string | null>(null);
+  const [extension, set_extension] = useState({ hours: "", from: "", to: "" });
 
   useEffect(() => {
     const id = new URLSearchParams(window.location.search).get("captura");
@@ -72,8 +73,16 @@ export function OfflineOperate() {
     }
   };
 
-  const sign = (key: string, image: string) =>
-    add(async (now) => ({ eventId: crypto.randomUUID(), type: "sign", key, image, capturedAt: now, contentHash: await compute_content_hash(capture.entries) }));
+  const sign = (key: string, image: string, extension?: { hours: number; from: string; to: string }) =>
+    add(async (now) => ({
+      eventId: crypto.randomUUID(),
+      type: "sign",
+      key,
+      image,
+      capturedAt: now,
+      contentHash: await compute_content_hash(capture.entries),
+      ...(extension ? { extension } : {}),
+    }));
 
   const save_reading = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -98,6 +107,12 @@ export function OfflineOperate() {
     window.location.assign("/sin-conexion/bandeja");
   };
 
+  const extensionReady =
+    Number.isInteger(Number(extension.hours)) &&
+    Number(extension.hours) >= 1 &&
+    Number(extension.hours) <= heightsMaxExtensionHours &&
+    extension.from !== "" &&
+    extension.to !== "";
   const verificationCount = slug === heightsSlug ? heightsVerificationCount : slug === hotWorkSlug ? hotWorkVerificationCount : 0;
   const readingsDone = capture.events.filter((event) => event.type === "reading").length;
   const moved = (position: number, kind: "entry" | "exit") =>
@@ -179,6 +194,36 @@ export function OfflineOperate() {
           <button type="button" disabled={capture.events.some((event) => event.type === "close")} onClick={() => void add((now) => ({ eventId: crypto.randomUUID(), type: "close", capturedAt: now }))} className={secondaryButtonClass}>
             {capture.events.some((event) => event.type === "close") ? t("closeDone") : t("close")}
           </button>
+        </section>
+      )}
+
+      {slug === heightsSlug && (
+        <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
+          <h2 className="text-xl uppercase">{t("extensionTitle")}</h2>
+          <p className="text-sm text-neutral-dark">{t("extensionHint", { max: heightsMaxExtensionHours })}</p>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div>
+              <label htmlFor="ext-hours" className={labelClass}>{t("extensionHours")}</label>
+              <input id="ext-hours" type="number" min={1} max={heightsMaxExtensionHours} value={extension.hours} onChange={(event) => set_extension({ ...extension, hours: event.target.value })} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="ext-from" className={labelClass}>{t("extensionFrom")}</label>
+              <input id="ext-from" type="time" value={extension.from} onChange={(event) => set_extension({ ...extension, from: event.target.value })} className={inputClass} />
+            </div>
+            <div>
+              <label htmlFor="ext-to" className={labelClass}>{t("extensionTo")}</label>
+              <input id="ext-to" type="time" value={extension.to} onChange={(event) => set_extension({ ...extension, to: event.target.value })} className={inputClass} />
+            </div>
+          </div>
+          {extensionReady ? (
+            <OfflineSignaturePad
+              label={t("extensionTitle")}
+              buttonLabel={signedKeys.has("extension") ? t("resign") : t("sign")}
+              on_confirm={(image) => sign("extension", image, { hours: Number(extension.hours), from: extension.from, to: extension.to })}
+            />
+          ) : (
+            <p className="text-sm text-neutral-dark">{t("extensionIncomplete")}</p>
+          )}
         </section>
       )}
 
