@@ -1,6 +1,7 @@
 import type { WorkTypeCode } from "@/config/documentos_contratista";
 import type { PermissionCode } from "@/config/permisos";
 import type { RequirementStatus, Semaphore } from "@/domain/contratistas";
+import type { CaptureEntry } from "./entradas";
 
 /**
  * Contrato del trabajo sin conexión (versionado con `/v1/`). Estos tipos los comparten el servidor y el
@@ -77,6 +78,50 @@ export interface OfflinePackage {
   tfsEmployees: OfflineTfsEmployee[];
   providers: OfflineProvider[];
 }
+
+/**
+ * Evento de una captura. Se aplican en orden en el servidor; cada uno lleva su UUID (idempotencia) y la hora
+ * del dispositivo. Hoy solo existe la firma (5b); 5c agrega verificaciones, lecturas y cierre.
+ */
+export interface CaptureSignEvent {
+  eventId: string;
+  type: "sign";
+  /** Paso de firma: rol (executor…) o `participant_<n>`. */
+  key: string;
+  /** Trazo como data URL PNG. */
+  image: string;
+  capturedAt: string;
+  /** sha256 del contenido (entries) vigente al firmar: si cambia, la firma no se aplica. */
+  contentHash: string;
+}
+
+export type CaptureEvent = CaptureSignEvent;
+
+/** Cuerpo de `POST /api/sin-conexion/v1/capturas`. */
+export interface CapturePayload {
+  schemaVersion: number;
+  clientId: string;
+  permitTypeSlug: string;
+  deviceId: string;
+  capturedAt: string;
+  provisionalFolio: string;
+  dataVersion: string;
+  entries: CaptureEntry[];
+  events: CaptureEvent[];
+  offlineGrant: string;
+}
+
+export interface CaptureEventOutcome {
+  eventId: string;
+  result: "aplicado" | "rechazado" | "duplicado";
+  errorCode: string | null;
+}
+
+/** Respuesta del endpoint de capturas; HTTP 200 salvo sesión vencida (401) o error del servidor (5xx). */
+export type CaptureResponse =
+  | { status: "synced" | "synced_with_issues"; permitId: string; folio: string; syncedAt: string; events: CaptureEventOutcome[] }
+  | { status: "rejected"; errorCode: string }
+  | { status: "error"; errorCode: string };
 
 /** Respuesta del endpoint del paquete. */
 export interface OfflinePackageResponse {
