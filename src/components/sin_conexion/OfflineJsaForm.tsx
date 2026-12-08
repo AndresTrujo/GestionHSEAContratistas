@@ -117,7 +117,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
         set_error(o("errorIncomplete"));
         return;
       }
-      const hasParticipant = entries.some(([name, value]) => /^participant(Staff|Employee)\d+$/.test(name) && value !== "");
+      const hasParticipant = entries.some(([name, value]) => (/^participant(Staff|Employee)\d+$/.test(name) || /^participant\d+Name$/.test(name)) && value.trim() !== "");
       if (!hasParticipant) {
         set_error(o("errorNoParticipant"));
         return;
@@ -173,7 +173,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
 
         <SectionCard step={6} title={t("form.participantsTitle")} description={t("form.participantsDescription")}>
           {initial && <p className="mb-3 text-sm font-bold text-brand-navy">{o("participantsEditHint")}</p>}
-          <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} />
+          <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} allowManual />
         </SectionCard>
 
         <button type="submit" disabled={saving} className={`${primaryButtonClass} px-8`}>

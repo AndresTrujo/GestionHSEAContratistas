@@ -13,6 +13,11 @@ export const sinConexionEs = {
       certBody:
         "El trabajo requiere permiso y los siguientes colaboradores de contratista no tienen las certificaciones necesarias (según los datos descargados y la fecha de captura). Cambia al participante o pide al contratista que cargue y valide su documentación. No se perdió nada de lo capturado.",
       understood: "Entendido",
+      manualToggle: "No está registrado: escribirlo a mano",
+      manualBack: "Elegir del registro",
+      manualName: "Nombre completo",
+      manualJob: "Puesto",
+      manualCompany: "Compañía o empresa",
       participantsEditHint: "Vuelve a elegir a los participantes: por seguridad no se conservan al reeditar.",
       draftRestored: "Se recuperó un borrador guardado en este dispositivo.",
       discardDraft: "Descartar borrador",
@@ -205,6 +210,11 @@ export const sinConexionEn: typeof sinConexionEs = {
       certBody:
         "The job requires a permit and the following contractor workers do not have the required certifications (based on the downloaded data and the capture date). Change the participant or ask the contractor to upload and validate their documents. Nothing you entered was lost.",
       understood: "Understood",
+      manualToggle: "Not registered: type it manually",
+      manualBack: "Choose from the registry",
+      manualName: "Full name",
+      manualJob: "Job title",
+      manualCompany: "Company",
       participantsEditHint: "Choose the participants again: for safety they are not kept when editing.",
       draftRestored: "A draft saved on this device was restored.",
       discardDraft: "Discard draft",

@@ -16,16 +16,20 @@ interface ParticipantFieldsProps {
   canRemoveParticipants?: boolean;
   /** Búsqueda de empleados TFS; sin conexión se inyecta una sobre el paquete de datos. */
   search_employees?: (query: string) => Promise<TfsEmployeeOption[]>;
+  /** Permite capturar un participante a mano (nombre, puesto y compañía) cuando no está registrado en la plataforma. */
+  allowManual?: boolean;
 }
 
 /** Muestra seis participantes inicialmente y agrega dos espacios al completar todos los visibles. */
-export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false, search_employees }: ParticipantFieldsProps) {
+export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false, search_employees, allowManual = false }: ParticipantFieldsProps) {
   const t = useTranslations("permits.participants");
+  const o = useTranslations("offline.form");
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
   const [providerId, set_provider_id] = useState(initialProvider);
   const [visibleCount, set_visible_count] = useState(Math.min(maxParticipants, 100 - startPosition));
   const [filled, set_filled] = useState<Record<number, boolean>>({});
   const [removed, set_removed] = useState<Record<number, boolean>>({});
+  const [manual, set_manual] = useState<Record<number, boolean>>({});
   const provider = options.providers.find((item) => String(item.id) === providerId);
   const isFixed = options.fixedProviderId !== null;
   const activePositions = Array.from({ length: visibleCount }, (_, index) => startPosition + index + 1).filter((position) => !removed[position]);
@@ -38,6 +42,12 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
     if (activePositions.length > 0 && activePositions.every((item) => next[item])) {
       set_visible_count((count) => Math.min(count + 2, 100 - startPosition));
     }
+  }
+
+  /** Cambia el espacio entre elegir a la persona del registro y escribirla a mano. */
+  function toggle_manual(position: number) {
+    set_manual((current) => ({ ...current, [position]: !current[position] }));
+    set_filled((current) => ({ ...current, [position]: false }));
   }
 
   /** Quita el espacio: se desmonta, así que sus campos no se envían y el servidor lo ignora. */
@@ -54,7 +64,7 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
       ) : (
         <label className="mb-4 block max-w-xl">
           <span className={labelClass}>{t("contractorQuestion")}</span>
-          <select name="providerId" value={providerId} onChange={(event) => { set_provider_id(event.target.value); set_filled({}); set_removed({}); }} className={inputClass}>
+          <select name="providerId" value={providerId} onChange={(event) => { set_provider_id(event.target.value); set_filled({}); set_removed({}); set_manual({}); }} className={inputClass}>
             <option value="">{t("noContractor")}</option>
             {options.providers.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
           </select>
@@ -84,7 +94,13 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
               <label htmlFor={`participante-${position}`} className={labelClass}>{label}</label>
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
-                  {provider ? (
+                  {manual[position] ? (
+                    <div className="space-y-2">
+                      <input id={`participante-${position}`} name={`participant${position}Name`} required={isRequired} placeholder={o("manualName")} aria-label={o("manualName")} onChange={(event) => update_position(position, event.target.value.trim())} className={inputClass} />
+                      <input name={`participant${position}Job`} placeholder={o("manualJob")} aria-label={o("manualJob")} className={inputClass} />
+                      <input name={`participant${position}Company`} defaultValue={provider?.name ?? ""} placeholder={o("manualCompany")} aria-label={o("manualCompany")} className={inputClass} />
+                    </div>
+                  ) : provider ? (
                     <select id={`participante-${position}`} name={`participantStaff${position}`} defaultValue="" required={isRequired} onChange={(event) => update_position(position, event.target.value)} className={inputClass}>
                       <option value="">{t("chooseWorker", { provider: provider.name })}</option>
                       {provider.staff.map((member) => (
@@ -96,6 +112,11 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
                     </select>
                   ) : (
                     <TfsEmployeePicker id={`participante-${position}`} name={`participantEmployee${position}`} required={isRequired} on_value_change={(value) => update_position(position, value)} search={search_employees} />
+                  )}
+                  {allowManual && (
+                    <button type="button" onClick={() => toggle_manual(position)} className="mt-1 inline-flex min-h-11 items-center text-sm font-bold text-brand-navy underline sm:min-h-8">
+                      {manual[position] ? o("manualBack") : o("manualToggle")}
+                    </button>
                   )}
                 </div>
                 {canRemoveParticipants && removeButton}
