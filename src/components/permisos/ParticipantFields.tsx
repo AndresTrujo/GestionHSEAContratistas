@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
-import type { ExecutorFormOptions } from "@/lib/permisos/ejecutantes";
+import type { ExecutorFormOptions, TfsEmployeeOption } from "@/lib/permisos/ejecutantes";
 import { TfsEmployeePicker } from "./TfsEmployeePicker";
 
 interface ParticipantFieldsProps {
@@ -14,10 +14,12 @@ interface ParticipantFieldsProps {
   requireParticipant?: boolean;
   /** Solo Supervisor HSEA y Admin HSEA ven el botón para eliminar espacios. */
   canRemoveParticipants?: boolean;
+  /** Búsqueda de empleados TFS; sin conexión se inyecta una sobre el paquete de datos. */
+  search_employees?: (query: string) => Promise<TfsEmployeeOption[]>;
 }
 
 /** Muestra seis participantes inicialmente y agrega dos espacios al completar todos los visibles. */
-export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false }: ParticipantFieldsProps) {
+export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false, search_employees }: ParticipantFieldsProps) {
   const t = useTranslations("permits.participants");
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
   const [providerId, set_provider_id] = useState(initialProvider);
@@ -93,7 +95,7 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
                       ))}
                     </select>
                   ) : (
-                    <TfsEmployeePicker id={`participante-${position}`} name={`participantEmployee${position}`} required={isRequired} on_value_change={(value) => update_position(position, value)} />
+                    <TfsEmployeePicker id={`participante-${position}`} name={`participantEmployee${position}`} required={isRequired} on_value_change={(value) => update_position(position, value)} search={search_employees} />
                   )}
                 </div>
                 {canRemoveParticipants && removeButton}
