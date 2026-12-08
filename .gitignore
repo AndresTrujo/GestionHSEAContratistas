@@ -8,6 +8,12 @@
 !.yarn/releases
 !.yarn/versions
 
+# service worker generado por Serwist (fuente: src/app/sw.ts)
+/public/sw.js
+/public/sw.js.map
+/public/swe-worker-*.js
+/public/swe-worker-*.js.map
+
 # build de Next.js
 /.next
 /out
