@@ -1,4 +1,12 @@
+import withSerwistInit from "@serwist/next";
 import type { NextConfig } from "next";
+
+// Compila src/app/sw.ts a public/sw.js (mismo alcance y ruta de siempre). Se desactiva en desarrollo.
+const withSerwist = withSerwistInit({
+  swSrc: "src/app/sw.ts",
+  swDest: "public/sw.js",
+  disable: process.env.NODE_ENV === "development",
+});
 
 const nextConfig: NextConfig = {
   // Genera .next/standalone con server.js y solo las dependencias necesarias (despliegue en Azure).
@@ -28,4 +36,4 @@ const nextConfig: NextConfig = {
   },
 };
 
-export default nextConfig;
+export default withSerwist(nextConfig);

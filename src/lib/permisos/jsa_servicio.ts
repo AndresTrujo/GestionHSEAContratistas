@@ -15,7 +15,8 @@ import { can_access_permit, can_sign_key, type PermitActor } from "./actor";
 import { read_permit_area } from "./area";
 import { find_jsa_certification_issues } from "./certificaciones_jsa";
 import { can_sign_participant, read_jsa_participants, register_jsa_participants } from "./ejecutantes";
-import { sign_step } from "./firma";
+import { sign_step, type OfflineSignatureInfo } from "./firma";
+import type { OfflineCreateOptions } from "./captura_sin_conexion";
 import { parse_jsa_content } from "./jsa_contenido";
 import { resolve_requester_unit } from "./unidad_solicitante";
 
@@ -33,7 +34,11 @@ export type CreateJsaResult =
   /** `errorCode` es el mismo código que usa `?error=` en el formulario. */
   | { ok: false; errorCode: string };
 
-export async function create_jsa_record(formData: FormData, actor: PermitActor): Promise<CreateJsaResult> {
+export async function create_jsa_record(
+  formData: FormData,
+  actor: PermitActor,
+  offline?: OfflineCreateOptions,
+): Promise<CreateJsaResult> {
   const employeeNumber = actor.actorId;
   const repositories = get_repositories();
 
@@ -45,7 +50,13 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
   const fields: WorkPermit["fields"] = { ...content.fields, company };
 
   // Respaldo del aviso del formulario: sin las certificaciones del trabajo no se crea el JSA.
-  if ((await find_jsa_certification_issues(formData, actor)).length > 0) return { ok: false, errorCode: "certifications" };
+  const certificationTrace = { relaxed: false };
+  const certificationIssues = await find_jsa_certification_issues(formData, actor, {
+    capturedAt: offline?.capturedAt,
+    trace: certificationTrace,
+  });
+  if (certificationIssues.length > 0) return { ok: false, errorCode: "certifications" };
+  if (certificationTrace.relaxed) fields.certificationChangedAfterCapture = true;
 
   const participants = await read_jsa_participants(formData, actor, jsaMaxParticipants);
   if (!participants.ok) return { ok: false, errorCode: participants.errorCode };
@@ -82,6 +93,18 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
     createdBy: employeeNumber,
     updatedAt: now,
     updatedBy: employeeNumber,
+    ...(offline
+      ? {
+          offline: {
+            clientId: offline.clientId,
+            deviceId: offline.deviceId,
+            capturedAt: offline.capturedAt,
+            syncedAt: now,
+            provisionalFolio: offline.provisionalFolio,
+            dataVersion: offline.dataVersion,
+          },
+        }
+      : {}),
   });
 
   await register_jsa_participants(permit.id, participants, actor);
@@ -92,7 +115,22 @@ export async function create_jsa_record(formData: FormData, actor: PermitActor):
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: { folio: String(fields.folio), steps: content.stepCount, selfApprovalFise: selfApproval },
+    details: offline
+      ? {
+          folio: String(fields.folio),
+          steps: content.stepCount,
+          selfApprovalFise: selfApproval,
+          origin: "offline",
+          capturedAt: offline.capturedAt,
+          syncedAt: now,
+          deviceId: offline.deviceId,
+          clientId: offline.clientId,
+          provisionalFolio: offline.provisionalFolio,
+          dataVersion: offline.dataVersion,
+          clockSkew: offline.clockSkew,
+          certificationChangedAfterCapture: certificationTrace.relaxed,
+        }
+      : { folio: String(fields.folio), steps: content.stepCount, selfApprovalFise: selfApproval },
   });
   notify_permit_created(permit, employeeNumber);
   return { ok: true, permit };
@@ -111,6 +149,7 @@ export async function sign_jsa_record(
   key: string,
   image: string,
   actor: PermitActor,
+  offline?: OfflineSignatureInfo,
 ): Promise<SignJsaResult> {
   const employeeNumber = actor.actorId;
   const repositories = get_repositories();
@@ -148,7 +187,7 @@ export async function sign_jsa_record(
 
   if (!image.startsWith(pngDataUrlPrefix) || image.length > maxSignatureLength) return back("signature");
 
-  const attempt = await sign_step(actor, permit, key, image);
+  const attempt = await sign_step(actor, permit, key, image, offline);
   if (!attempt.ok) return back(attempt.errorCode);
   const now = new Date().toISOString();
   const signatures = [...permit.signatures, attempt.signature];
@@ -171,7 +210,13 @@ export async function sign_jsa_record(
     actorType: actor.actorType,
     actorId: employeeNumber,
     occurredAt: now,
-    details: isSelfApproval ? { event: "sign", key, status, selfApprovalFise: true } : { event: "sign", key, status },
+    details: {
+      event: "sign",
+      key,
+      status,
+      ...(isSelfApproval ? { selfApprovalFise: true } : {}),
+      ...(offline ? { origin: "offline", capturedAt: offline.capturedAt, capturedBy: offline.capturedBy } : {}),
+    },
   });
 
   notify_permit_signed(permit, updated, key, employeeNumber);

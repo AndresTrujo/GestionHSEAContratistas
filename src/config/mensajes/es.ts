@@ -2,6 +2,7 @@ import { permisosAlturasCalientesEs } from "./permisos_alturas_calientes";
 import { permisosConfinadosStopCelularEs } from "./permisos_confinados_stop_celular";
 import { contratistasEs } from "./contratistas";
 import { administracionEs } from "./administracion";
+import { sinConexionEs } from "./sin_conexion";
 
 /**
  * Textos de la interfaz en español (idioma base). Cada clave nueva se agrega aquí y en `en.ts`: el tipo
@@ -262,6 +263,12 @@ export const es = {
     confirm: "Confirmar firma",
     signing: "Firmando…",
   },
+  fieldService: {
+    notice:
+      "<strong>Autorización Field Service.</strong> Este permiso lo elaboró personal de Field Service: queda autorizado con la firma de quien lo elaboró. No requiere las firmas del responsable del área, servicio médico ni HSE; las verificaciones y los pasos posteriores los firma también quien lo elaboró.",
+    skipped: "No requerida: autorización Field Service",
+    owner: "Este permiso lo autoriza Field Service: solo quien lo elaboró puede firmar la autorización.",
+  },
   signErrors: {
     order: "Debes esperar a que firme el responsable anterior (ejecución, área y HSE).",
     firma_SIN_AREA: "Este permiso no tiene un área asignada, por lo que no se puede firmar por rol.",
@@ -274,6 +281,7 @@ export const es = {
     firma_PERSONA_YA_FIRMO_OTRO_ROL: "Una misma persona no puede firmar dos roles del permiso.",
     firma_SEMAFORO_NO_VERDE: "Tu semáforo documental debe estar en verde para firmar.",
     firma_NO_ES_HSEA: "Solo el personal del departamento HSEA puede firmar las verificaciones.",
+    firma_SOLO_AUTOR_FISE: "Este permiso lo autoriza Field Service: solo quien lo elaboró puede firmar la autorización.",
     firma_CUENTA_SIN_COLABORADOR:
       "Tu cuenta no está ligada a un colaborador, y este rol lo firma un colaborador con semáforo verde. Pide a HSEA que la ligue.",
     firma_SOLO_COLABORADOR_PROVEEDOR:
@@ -561,6 +569,7 @@ export const es = {
   ...permisosConfinadosStopCelularEs,
   ...contratistasEs,
   ...administracionEs,
+  ...sinConexionEs,
 };
 
 export type Messages = typeof es;

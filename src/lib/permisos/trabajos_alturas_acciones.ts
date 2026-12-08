@@ -2,36 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  heightsAnswerLabels,
-  heightsPpeOptions,
-  find_heights_signature,
-  get_heights_checklist_field,
-  get_heights_verification_key,
-  heightsApprovalSignatures,
-  heightsChecklistItems,
-  heightsMaxExecutors,
-  heightsMaxExtensionHours,
-  heightsSlug,
-  heightsVerificationCount,
-  is_valid_today,
-} from "@/config/trabajos_alturas";
+import { find_heights_signature, get_heights_verification_key, heightsApprovalSignatures, heightsMaxExtensionHours, heightsSlug, heightsVerificationCount, is_valid_today } from "@/config/trabajos_alturas";
 import type { AuditAction } from "@/domain/auditoria";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_session } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { notify_permit_created, notify_permit_signed } from "@/lib/notificaciones/avisos";
-import {
-  can_access_permit,
-  can_sign_key,
-  get_actor_type,
-  require_permit_actor,
-  type PermitActor,
-} from "./actor";
-import { read_permit_area } from "./area";
-import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
+import { notify_permit_signed } from "@/lib/notificaciones/avisos";
+import { can_access_permit, can_sign_key, get_actor_type, require_permit_actor, type PermitActor } from "./actor";
+import { can_sign_participant } from "./ejecutantes";
 import { sign_step } from "./firma";
-import { resolve_requester_unit } from "./unidad_solicitante";
+import { get_required_approvals, is_self_approved } from "@/config/tipos_permiso";
+import { create_heights_record } from "./trabajos_alturas_servicio";
 
 const basePath = `/permisos-trabajo/${heightsSlug}`;
 const pngDataUrlPrefix = "data:image/png;base64,";
@@ -76,85 +57,9 @@ async function load_open_permit(formData: FormData, actor: PermitActor, allowClo
 
 export async function create_heights_permit(formData: FormData): Promise<void> {
   const actor = await require_permit_actor();
-  const employeeNumber = actor.actorId;
-  const repositories = get_repositories();
-
-  const fields: WorkPermit["fields"] = {
-    // Lo elegido en el selector si es una opción permitida; si no, el de su perfil.
-    department: await resolve_requester_unit(formData, "department"),
-    date: read_text(formData, "date"),
-    workArea: read_text(formData, "workArea"),
-    description: read_text(formData, "description"),
-    startTime: read_text(formData, "startTime"),
-    endTime: read_text(formData, "endTime"),
-  };
-  const requiredFields = Object.keys(fields);
-  const hasMissingField = requiredFields.some((name) => !fields[name]);
-
-  const executors = await read_executors(formData, actor, heightsSlug, heightsMaxExecutors);
-  if (!executors.ok) redirect(`${basePath}/nuevo?error=${executors.errorCode}`);
-  executors.names.forEach((name, index) => {
-    fields[`executor${index + 1}`] = name;
-  });
-  const executorCount = executors.names.filter(Boolean).length;
-  const submittedExecutorCount = Number(read_text(formData, "executorCount"));
-  fields.executorCount = Number.isInteger(submittedExecutorCount) && submittedExecutorCount >= 6
-    ? Math.min(submittedExecutorCount, 100)
-    : 6;
-
-  const validAnswers: string[] = Object.keys(heightsAnswerLabels);
-  let isChecklistComplete = true;
-  for (const item of heightsChecklistItems) {
-    const fieldName = get_heights_checklist_field(item.id);
-    const answer = read_text(formData, fieldName);
-    if (!validAnswers.includes(answer)) isChecklistComplete = false;
-    fields[fieldName] = answer;
-  }
-
-  // Equipo de protección personal requerido (pregunta 2).
-  const validPpe: string[] = heightsPpeOptions.map((option) => option.slug);
-  fields.ppe = formData
-    .getAll("ppe")
-    .filter((value): value is string => typeof value === "string")
-    .filter((value) => validPpe.includes(value))
-    .join(",");
-  fields.ppeOther = read_text(formData, "ppeOther");
-
-  if (hasMissingField || executorCount === 0 || !isChecklistComplete) {
-    redirect(`${basePath}/nuevo?error=incomplete`);
-  }
-
-  const selectedArea = await read_permit_area(formData);
-  if (!selectedArea) redirect(`${basePath}/nuevo?error=incomplete`);
-  const existing = await repositories.permits.list_by_type(heightsSlug);
-  const year = new Date().getFullYear();
-  fields.folio = `TA-${year}-${String(existing.length + 1).padStart(4, "0")}`;
-
-  const now = new Date().toISOString();
-  const permit = await repositories.permits.save({
-    id: crypto.randomUUID(),
-    permitTypeSlug: heightsSlug,
-    status: "submitted",
-    requestedByEmployeeNumber: actor.actorType === "EMPLEADO" ? employeeNumber : "",
-    requestedByProviderUserId: actor.providerUserId,
-    providerId: executors.providerId,
-    area: selectedArea.area,
-    signatures: [
-      { key: "requester", employeeNumber, signedAt: now, image: null },
-    ],
-    fields,
-    createdAt: now,
-    createdBy: employeeNumber,
-    updatedAt: now,
-    updatedBy: employeeNumber,
-  });
-
-  await register_executor_participants(permit.id, executors, actor);
-  await append_audit(permit.id, "crear", employeeNumber, {
-    folio: String(fields.folio),
-  });
-  notify_permit_created(permit, employeeNumber);
-  redirect(`${basePath}/${permit.id}`);
+  const result = await create_heights_record(formData, actor);
+  if (!result.ok) redirect(`${basePath}/nuevo?error=${result.errorCode}`);
+  redirect(`${basePath}/${result.permit.id}`);
 }
 
 /** Firma de autorización, verificación de HSEA o revalidación (extensión). */
@@ -201,7 +106,9 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
       (item) =>
         find_heights_signature(permit, item.key)?.employeeNumber === employeeNumber,
     );
-    if (alreadySigned && actor.actorType === "EMPLEADO" && !actor.isAdmin) redirect(`${detailPath}?error=same_person`);
+    if (alreadySigned && actor.actorType === "EMPLEADO" && !actor.isAdmin && !is_self_approved(permit)) {
+      redirect(`${detailPath}?error=same_person`);
+    }
 
   } else if (isVerificationKey || isExtensionKey) {
     if (permit.status !== "approved") redirect(detailPath);
@@ -241,7 +148,7 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = heightsApprovalSignatures.every((item) =>
+  const allApproved = get_required_approvals(permit, heightsApprovalSignatures).every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = isApprovalKey && allApproved ? "approved" : permit.status;

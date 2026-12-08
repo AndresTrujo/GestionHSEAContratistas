@@ -28,7 +28,7 @@ import {
 } from "@/config/trabajos_alturas";
 import type { HeightsAnswer, MedicalEvaluation } from "@/config/trabajos_alturas";
 import { es } from "@/config/mensajes/es";
-import { find_permit_type } from "@/config/tipos_permiso";
+import { find_permit_type, get_self_approval_role, is_approval_skipped, is_self_approved } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import { is_message_key } from "@/lib/idioma/textos_permiso";
@@ -75,6 +75,9 @@ export default async function HeightsPermitDetailPage({
   const isClosed = permit.status === "closed";
   const isApproved = permit.status === "approved";
   const canSignApproval = permit.status === "submitted";
+  const isSelfApproved = is_self_approved(permit);
+  const selfApprovalRole = get_self_approval_role(heightsSlug);
+  const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
   const canSignDuringWork = isApproved && validToday;
   const extension = find_heights_signature(permit, "extension");
   const permitType = find_permit_type(heightsSlug);
@@ -230,17 +233,29 @@ export default async function HeightsPermitDetailPage({
       )}
       <div className="mb-6">
         <SectionCard title={t("heights.detail.approvalsTitle")}>
+          {isSelfApproved && (
+            <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
+              {t.rich("fieldService.notice", { strong: (chunks) => <strong>{chunks}</strong> })}
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {heightsApprovalSignatures.map((item) => (
-              <SignatureBox
-                key={item.key}
-                action={sign_heights_permit}
-                permit={permit}
-                signatureKey={item.key}
-                label={t(`heights.approvals.${item.key}`)}
-                canSign={canSignApproval}
-              />
-            ))}
+            {heightsApprovalSignatures.map((item) => {
+              const isSkipped = is_approval_skipped(permit, item.key);
+              const isSelfApproval = isSelfApproved && item.key === selfApprovalRole;
+              return (
+                <SignatureBox
+                  key={item.key}
+                  action={sign_heights_permit}
+                  permit={permit}
+                  signatureKey={item.key}
+                  label={t(`heights.approvals.${item.key}`)}
+                  description={isSkipped ? t("fieldService.skipped") : undefined}
+                  canSign={canSignApproval && (!isSelfApproval || isAuthor)}
+                  disabled={isSkipped}
+                  blockedMessage={isSelfApproval && !isAuthor ? t("fieldService.owner") : undefined}
+                />
+              );
+            })}
           </div>
         </SectionCard>
       </div>

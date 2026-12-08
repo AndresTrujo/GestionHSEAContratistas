@@ -612,6 +612,11 @@ CREATE TABLE dbo.permisos_trabajo (
   solicitante_no_empleado   int NULL REFERENCES dbo.empleados(no_empleado),
   solicitante_usuario_proveedor_id int NULL REFERENCES dbo.usuarios_proveedor(id),
   proveedor_id              int NULL REFERENCES dbo.proveedores(id),  -- si lo ejecuta un contratista
+  -- Captura sin conexión (Fase 5): id_cliente da idempotencia a la subida; origen y capturado_en dejan constancia.
+  id_cliente                uniqueidentifier NULL,
+  origen                    nvarchar(10) NOT NULL DEFAULT N'online' CHECK (origen IN (N'online', N'offline')),
+  capturado_en              datetimeoffset(3) NULL,
+  dispositivo_id            nvarchar(64) NULL,
   -- Área del permiso (alcance de las firmas): los seis formatos la piden con un selector.
   departamento_id           int NOT NULL REFERENCES dbo.departamentos(id),
   subdepartamento_id        int NULL,
@@ -632,6 +637,7 @@ CREATE TABLE dbo.permisos_trabajo (
       OR (solicitante_tipo = N'USUARIO_PROVEEDOR' AND solicitante_usuario_proveedor_id IS NOT NULL AND solicitante_no_empleado IS NULL))
 );
 CREATE INDEX idx_permisos_tipo_estatus ON dbo.permisos_trabajo(tipo_permiso_slug, estatus);
+CREATE UNIQUE INDEX ux_permisos_id_cliente ON dbo.permisos_trabajo(id_cliente) WHERE id_cliente IS NOT NULL;
 CREATE INDEX idx_permisos_departamento ON dbo.permisos_trabajo(departamento_id);
 CREATE INDEX idx_permisos_proveedor ON dbo.permisos_trabajo(proveedor_id) WHERE proveedor_id IS NOT NULL;
 
@@ -758,6 +764,10 @@ CREATE TABLE dbo.firmas_permiso (
   imagen_firma            nvarchar(max) NULL
                           CHECK (imagen_firma IS NULL
                                  OR (imagen_firma LIKE N'data:image/png;base64,%' AND LEN(imagen_firma) <= 300100)),
+  -- Firma recabada sin conexión: hora del dispositivo y quién operó el dispositivo (el FISE).
+  capturada_en            datetimeoffset(3) NULL,
+  origen                  nvarchar(10) NOT NULL DEFAULT N'online',
+  capturada_por           nvarchar(450) NULL,
   CHECK ((firmante_tipo = N'EMPLEADO'          AND no_empleado IS NOT NULL AND usuario_proveedor_id IS NULL)
       OR (firmante_tipo = N'USUARIO_PROVEEDOR' AND usuario_proveedor_id IS NOT NULL AND no_empleado IS NULL))
 );
@@ -769,6 +779,41 @@ CREATE TABLE dbo.firmas_permiso_roles_unicos (
   CONSTRAINT PK_firmas_permiso_roles_unicos PRIMARY KEY (permiso_id, rol_firma)
 );
 CREATE INDEX idx_firmas_permiso ON dbo.firmas_permiso(permiso_id);
+GO
+
+-- Trabajo sin conexión (Fase 5): dispositivos preparados (se revocan, no vencen), entregas del paquete de
+-- referencia y eventos recibidos (idempotencia por id_evento_cliente). Los dos últimos son append-only.
+CREATE TABLE dbo.dispositivos_sin_conexion (
+  id                       nvarchar(64) NOT NULL PRIMARY KEY,
+  no_empleado              int NOT NULL REFERENCES dbo.empleados(no_empleado),
+  plataforma               nvarchar(100) NOT NULL,
+  preparado_en             datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+  ultima_actualizacion_en  datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+  revocado_en              datetimeoffset(3) NULL,
+  revocado_por             nvarchar(450) NULL
+);
+CREATE INDEX idx_dispositivos_sin_conexion_empleado ON dbo.dispositivos_sin_conexion(no_empleado);
+CREATE TABLE dbo.paquetes_sin_conexion (
+  id               bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  dispositivo_id   nvarchar(64) NOT NULL REFERENCES dbo.dispositivos_sin_conexion(id),
+  no_empleado      int NOT NULL REFERENCES dbo.empleados(no_empleado),
+  emitido_en       datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+  version_datos    nvarchar(64) NOT NULL
+);
+CREATE TABLE dbo.eventos_sin_conexion (
+  id                  bigint IDENTITY(1,1) NOT NULL PRIMARY KEY,
+  id_evento_cliente   uniqueidentifier NOT NULL,
+  permiso_id          nvarchar(450) NULL REFERENCES dbo.permisos_trabajo(id),
+  id_cliente_permiso  uniqueidentifier NOT NULL,
+  tipo                nvarchar(50) NOT NULL,
+  clave               nvarchar(100) NULL,
+  dispositivo_id      nvarchar(64) NULL,
+  capturado_en        datetimeoffset(3) NOT NULL,
+  aplicado_en         datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
+  resultado           nvarchar(20) NOT NULL CHECK (resultado IN (N'aplicado', N'rechazado')),
+  codigo_error        nvarchar(100) NULL,
+  CONSTRAINT eventos_sin_conexion_id_evento_cliente_key UNIQUE (id_evento_cliente)
+);
 GO
 
 CREATE OR ALTER TRIGGER dbo.trg_firmas_permiso_un_rol_no_jsa
@@ -1610,7 +1655,8 @@ INSERT INTO dbo.permisos (codigo, descripcion) VALUES
   (N'organizacion:ver',          N'Consultar empleados y estructura'),
   (N'organizacion:administrar',  N'Administrar departamentos, empleados y cargos de área'),
   (N'roles:administrar',         N'Asignar y revocar roles y permisos'),
-  (N'auditoria:ver',             N'Consultar eventos de auditoría');
+  (N'auditoria:ver',             N'Consultar eventos de auditoría'),
+  (N'sin_conexion:usar',         N'Trabajar sin conexión: preparar el dispositivo, capturar y sincronizar permisos');
 
 INSERT INTO dbo.roles (codigo, nombre, descripcion, es_sistema) VALUES
   (N'ADMIN_HSEA',        N'Administrador HSEA',      N'Administra organización, roles y revisa auditoría', 1),
@@ -1620,7 +1666,7 @@ INSERT INTO dbo.roles (codigo, nombre, descripcion, es_sistema) VALUES
   (N'SERVICIO_MEDICO',   N'Servicio médico',         N'Firma permisos como servicio médico y valida exámenes médicos de contratistas', 1),
   (N'GERENTE_AREA',      N'Gerente de área',         N'Ve y da seguimiento a permisos de su línea de mando', 1),
   (N'CONSULTA',          N'Consulta',                N'Solo lectura', 1),
-  (N'FISE',              N'Field Service',           N'Elabora JSA y los autoriza con su propia firma como responsable del trabajo', 1);
+  (N'FISE',              N'Field Service',           N'Elabora JSA y permisos de alturas, calientes y espacios confinados y los autoriza con su propia firma; puede trabajar sin conexión', 1);
 
 INSERT INTO dbo.rol_permisos (rol_id, permiso_codigo)
 SELECT r.id, x.permiso FROM dbo.roles r JOIN (VALUES
@@ -1642,7 +1688,7 @@ SELECT r.id, x.permiso FROM dbo.roles r JOIN (VALUES
   (N'GERENTE_AREA',N'permisos:ver_area'), (N'GERENTE_AREA',N'organizacion:ver'),
   (N'CONSULTA',N'permisos:ver_area'), (N'CONSULTA',N'organizacion:ver'),
   (N'FISE',N'firmar:responsable_tarea'), (N'FISE',N'permisos:crear'),
-  (N'FISE',N'permisos:ver_area')
+  (N'FISE',N'permisos:ver_area'), (N'FISE',N'sin_conexion:usar')
 ) AS x(rol, permiso) ON x.rol = r.codigo;
 
 -- Roles de firma de los formatos (claves de src/config/*). Los que no exigen

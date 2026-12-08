@@ -430,6 +430,9 @@ export function create_organization_repositories(
             (options?.includeInactive || employee.active),
         );
       },
+      async list_active() {
+        return store.employees.filter((employee) => employee.active);
+      },
       async search(query, options) {
         const terms = normalize_text(query).split(/\s+/).filter(Boolean);
         if (terms.length === 0) return [];
@@ -782,6 +785,7 @@ export function create_organization_repositories(
           signedAt: new Date().toISOString(),
           image: input.image,
           documentHash: input.documentHash,
+          ...(input.capture ? { capture: input.capture } : {}),
         };
         store.signatures.push(signature);
         await append_audit_for_signer(input.signer, "firmar", "permisos_trabajo", input.permitId, {

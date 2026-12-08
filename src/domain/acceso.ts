@@ -88,6 +88,8 @@ export interface SignatureRecord {
   image: string | null;
   /** sha256 del contenido firmado. */
   documentHash: string | null;
+  /** Firma recabada sin conexión (hora del dispositivo y quién operó el dispositivo). */
+  capture?: { capturedAt: string; capturedBy: string };
 }
 
 /** Asignación de rol: el motivo es obligatorio (trazabilidad). */
@@ -114,6 +116,8 @@ export interface CanSignRequest {
 export interface SignPermitInput extends CanSignRequest {
   image: string | null;
   documentHash: string | null;
+  /** Firma recabada sin conexión: hora del dispositivo y quién operó el dispositivo. */
+  capture?: { capturedAt: string; capturedBy: string };
 }
 
 export type SignResult =

@@ -2,6 +2,7 @@ import { es } from "@/config/mensajes/es";
 import type { ActorIdentity } from "@/domain/acceso";
 import type { ParticipantRef, Semaphore } from "@/domain/contratistas";
 import { workTypes, type WorkTypeCode } from "@/config/documentos_contratista";
+import { is_permit_author, is_self_approved } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import type { PermitActor } from "./actor";
 
@@ -336,7 +337,13 @@ export async function read_jsa_participants(
  */
 export async function can_sign_participant(actor: PermitActor, permitId: string, position: number, role: "participant" | "executor" = "participant"): Promise<boolean> {
   if (actor.isAdmin) return true;
-  const { participants, providerEmployees } = get_repositories();
+  const { participants, providerEmployees, permits } = get_repositories();
+  // Permiso autoautorizado por Field Service: su autor recaba en su dispositivo la firma de todos los
+  // participantes y ejecutantes (D4).
+  if (actor.actorType === "EMPLEADO") {
+    const permit = await permits.get_by_id(permitId);
+    if (permit && is_self_approved(permit) && is_permit_author(permit, actor.actorId)) return true;
+  }
   const linked = (await participants.list_by_permit(permitId)).find(
     (item) => item.role === role && item.position === position,
   );

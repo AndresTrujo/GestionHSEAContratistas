@@ -22,7 +22,7 @@ import {
 } from "@/config/trabajos_calientes";
 import type { ChecklistAnswer } from "@/config/trabajos_calientes";
 import { es } from "@/config/mensajes/es";
-import { find_permit_type } from "@/config/tipos_permiso";
+import { find_permit_type, get_self_approval_role, is_approval_skipped, is_self_approved } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import { is_message_key } from "@/lib/idioma/textos_permiso";
@@ -62,6 +62,9 @@ export default async function HotWorkPermitDetailPage({
   const isExpired = validUntil !== null && validUntil.getTime() < Date.now();
   const isClosed = permit.status === "closed";
   const canSignApproval = permit.status === "submitted";
+  const isSelfApproved = is_self_approved(permit);
+  const selfApprovalRole = get_self_approval_role(hotWorkSlug);
+  const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
   const canSignVerification = permit.status === "approved" && !isExpired;
   const canInspect = permit.status === "approved";
   const permitType = find_permit_type(hotWorkSlug);
@@ -184,18 +187,29 @@ export default async function HotWorkPermitDetailPage({
       )}
       <div className="mb-6">
         <SectionCard title={t("hotWork.detail.approvalsTitle")} description={t("hotWork.detail.approvalsDescription")}>
+          {isSelfApproved && (
+            <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
+              {t.rich("fieldService.notice", { strong: (chunks) => <strong>{chunks}</strong> })}
+            </p>
+          )}
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {hotWorkApprovalSignatures.map((item) => (
-              <SignatureBox
-                action={sign_hot_work_permit}
-                key={item.key}
-                permit={permit}
-                signatureKey={item.key}
-                label={t(`hotWork.approvals.${item.key}`)}
-                canSign={canSignApproval}
-                disabled={item.key === "tfs_executor" && permit.fields.requiresTfsWorkSignature === false}
-              />
-            ))}
+            {hotWorkApprovalSignatures.map((item) => {
+              const isSkipped = is_approval_skipped(permit, item.key);
+              const isSelfApproval = isSelfApproved && item.key === selfApprovalRole;
+              return (
+                <SignatureBox
+                  key={item.key}
+                  action={sign_hot_work_permit}
+                  permit={permit}
+                  signatureKey={item.key}
+                  label={t(`hotWork.approvals.${item.key}`)}
+                  description={isSkipped ? t("fieldService.skipped") : undefined}
+                  canSign={canSignApproval && (!isSelfApproval || isAuthor)}
+                  disabled={isSkipped || (item.key === "tfs_executor" && permit.fields.requiresTfsWorkSignature === false)}
+                  blockedMessage={isSelfApproval && !isAuthor ? t("fieldService.owner") : undefined}
+                />
+              );
+            })}
           </div>
         </SectionCard>
       </div>

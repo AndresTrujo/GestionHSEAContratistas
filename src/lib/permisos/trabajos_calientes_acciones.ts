@@ -2,35 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import {
-  checklistAnswerLabels,
-  find_signature,
-  get_checklist_field,
-  hotWorkChecklistItems,
-  get_valid_until,
-  get_verification_key,
-  hotWorkActivities,
-  get_hot_work_approval_signatures,
-  hotWorkMaxExecutors,
-  hotWorkSlug,
-  hotWorkVerificationCount,
-} from "@/config/trabajos_calientes";
+import { find_signature, get_valid_until, get_verification_key, get_hot_work_approval_signatures, hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
 import type { AuditAction } from "@/domain/auditoria";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_session } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { notify_permit_created, notify_permit_signed } from "@/lib/notificaciones/avisos";
-import {
-  can_access_permit,
-  can_sign_key,
-  get_actor_type,
-  require_permit_actor,
-  type PermitActor,
-} from "./actor";
-import { read_permit_area } from "./area";
-import { can_sign_participant, read_executors, register_executor_participants } from "./ejecutantes";
+import { notify_permit_signed } from "@/lib/notificaciones/avisos";
+import { can_access_permit, can_sign_key, get_actor_type, require_permit_actor, type PermitActor } from "./actor";
+import { can_sign_participant } from "./ejecutantes";
 import { sign_step } from "./firma";
-import { resolve_requester_unit } from "./unidad_solicitante";
+import { get_required_approvals } from "@/config/tipos_permiso";
+import { create_hot_work_record } from "./trabajos_calientes_servicio";
 
 const basePath = `/permisos-trabajo/${hotWorkSlug}`;
 const pngDataUrlPrefix = "data:image/png;base64,";
@@ -76,103 +58,9 @@ async function load_open_permit(formData: FormData, actor: PermitActor, allowClo
 
 export async function create_hot_work_permit(formData: FormData): Promise<void> {
   const actor = await require_permit_actor();
-  const employeeNumber = actor.actorId;
-  const repositories = get_repositories();
-
-  const fields: WorkPermit["fields"] = {
-    // Lo elegido en el selector si es una opción permitida; si no, el de su perfil.
-    department: await resolve_requester_unit(formData, "department"),
-    date: read_text(formData, "date"),
-    workArea: read_text(formData, "workArea"),
-    description: read_text(formData, "description"),
-    requesterName: read_text(formData, "requesterName"),
-    requesterPosition: read_text(formData, "requesterPosition"),
-    startTime: read_text(formData, "startTime"),
-    endTime: read_text(formData, "endTime"),
-    postInspectionDone: null,
-    requiresTfsWorkSignature: formData.get("requiresTfsWorkSignature") === "on",
-  };
-
-  const validSlugs: string[] = hotWorkActivities.map((activity) => activity.slug);
-  const activities = formData
-    .getAll("activities")
-    .filter((value): value is string => typeof value === "string")
-    .filter((value) => validSlugs.includes(value));
-  fields.activities = activities.join(",");
-
-  const executors = await read_executors(formData, actor, hotWorkSlug, hotWorkMaxExecutors);
-  if (!executors.ok) redirect(`${basePath}/nuevo?error=${executors.errorCode}`);
-  executors.names.forEach((name, index) => {
-    fields[`executor${index + 1}`] = name;
-  });
-  const executorCount = executors.names.filter(Boolean).length;
-  const submittedExecutorCount = Number(read_text(formData, "executorCount"));
-  fields.executorCount = Number.isInteger(submittedExecutorCount) && submittedExecutorCount >= 6
-    ? Math.min(submittedExecutorCount, 100)
-    : 6;
-
-  const requiredFields = [
-    "department",
-    "date",
-    "workArea",
-    "description",
-    "requesterName",
-    "requesterPosition",
-    "startTime",
-    "endTime",
-  ];
-  const hasMissingField = requiredFields.some((name) => !fields[name]);
-
-  // El permiso solo se autoriza con la lista de verificación completa.
-  const validAnswers: string[] = Object.keys(checklistAnswerLabels);
-  let isChecklistComplete = true;
-  for (const item of hotWorkChecklistItems) {
-    const fieldName = get_checklist_field(item.number);
-    const answer = read_text(formData, fieldName);
-    if (!validAnswers.includes(answer)) isChecklistComplete = false;
-    fields[fieldName] = answer;
-  }
-
-  if (
-    hasMissingField ||
-    !isChecklistComplete ||
-    executorCount === 0 ||
-    activities.length === 0
-  ) {
-    redirect(`${basePath}/nuevo?error=incomplete`);
-  }
-
-  const selectedArea = await read_permit_area(formData);
-  if (!selectedArea) redirect(`${basePath}/nuevo?error=incomplete`);
-  const existing = await repositories.permits.list_by_type(hotWorkSlug);
-  const year = new Date().getFullYear();
-  fields.folio = `TC-${year}-${String(existing.length + 1).padStart(4, "0")}`;
-
-  const now = new Date().toISOString();
-  const permit = await repositories.permits.save({
-    id: crypto.randomUUID(),
-    permitTypeSlug: hotWorkSlug,
-    status: "submitted",
-    requestedByEmployeeNumber: actor.actorType === "EMPLEADO" ? employeeNumber : "",
-    requestedByProviderUserId: actor.providerUserId,
-    providerId: executors.providerId,
-    area: selectedArea.area,
-    signatures: [
-      { key: "requester", employeeNumber, signedAt: now, image: null },
-    ],
-    fields,
-    createdAt: now,
-    createdBy: employeeNumber,
-    updatedAt: now,
-    updatedBy: employeeNumber,
-  });
-
-  await register_executor_participants(permit.id, executors, actor);
-  await append_audit(permit.id, "crear", employeeNumber, {
-    folio: String(fields.folio),
-  });
-  notify_permit_created(permit, employeeNumber);
-  redirect(`${basePath}/${permit.id}`);
+  const result = await create_hot_work_record(formData, actor);
+  if (!result.ok) redirect(`${basePath}/nuevo?error=${result.errorCode}`);
+  redirect(`${basePath}/${result.permit.id}`);
 }
 
 export async function sign_hot_work_permit(formData: FormData): Promise<void> {
@@ -228,7 +116,7 @@ export async function sign_hot_work_permit(formData: FormData): Promise<void> {
     ...permit.signatures,
     attempt.signature,
   ];
-  const allApproved = get_hot_work_approval_signatures(permit).every((item) =>
+  const allApproved = get_required_approvals(permit, get_hot_work_approval_signatures(permit)).every((item) =>
     signatures.some((signature) => signature.key === item.key),
   );
   const status = isApprovalKey && allApproved ? "approved" : permit.status;
