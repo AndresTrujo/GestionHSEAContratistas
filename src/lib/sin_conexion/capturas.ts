@@ -4,6 +4,7 @@ import type { EmployeeSession } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_actor_from_session } from "@/lib/permisos/actor";
 import { create_jsa_record, sign_jsa_record } from "@/lib/permisos/jsa_servicio";
+import { apply_operation_event, type OperationEvent } from "@/lib/permisos/operaciones_sin_conexion";
 import { sign_permit_offline } from "@/lib/permisos/firma_sin_conexion";
 import { create_heights_record } from "@/lib/permisos/trabajos_alturas_servicio";
 import { create_hot_work_record } from "@/lib/permisos/trabajos_calientes_servicio";
@@ -16,7 +17,7 @@ import type { PermitActor } from "@/lib/permisos/actor";
 import type { WorkPermit } from "@/domain/permisos";
 import { check_offline_grant } from "./autorizacion";
 import { compute_content_hash, entries_to_form_data, is_entries } from "./entradas";
-import { offlineSchemaVersion, type CaptureEventOutcome, type CapturePayload, type CaptureResponse, type CaptureSignEvent } from "./tipos";
+import { offlineSchemaVersion, type CaptureEventOutcome, type CapturePayload, type CaptureEvent, type CaptureResponse } from "./tipos";
 
 /** Diferencia máxima razonable entre el reloj del dispositivo y el del servidor; más allá solo se marca en la auditoría. */
 export const maxClockSkewMs = 24 * 60 * 60 * 1000;
@@ -126,22 +127,40 @@ function build_response(permit: WorkPermit, events: CaptureEventOutcome[]): Capt
 
 const pngPrefix = "data:image/png;base64,";
 
-function is_sign_event(value: unknown): value is CaptureSignEvent {
+function is_valid_time(value: unknown): value is string {
+  return typeof value === "string" && !Number.isNaN(new Date(value).getTime());
+}
+
+/** Valida la forma de un evento recibido; los que no la cumplen se ignoran (el cliente de este sistema no los genera). */
+function is_capture_event(value: unknown): value is CaptureEvent {
   if (typeof value !== "object" || value === null) return false;
   const event = value as Record<string, unknown>;
-  return (
-    typeof event.eventId === "string" &&
-    uuidPattern.test(event.eventId) &&
-    event.type === "sign" &&
-    typeof event.key === "string" &&
-    event.key.length > 0 &&
-    event.key.length <= 40 &&
-    typeof event.image === "string" &&
-    event.image.startsWith(pngPrefix) &&
-    typeof event.capturedAt === "string" &&
-    !Number.isNaN(new Date(event.capturedAt).getTime()) &&
-    typeof event.contentHash === "string"
-  );
+  if (typeof event.eventId !== "string" || !uuidPattern.test(event.eventId) || !is_valid_time(event.capturedAt)) return false;
+  switch (event.type) {
+    case "sign":
+      return (
+        typeof event.key === "string" &&
+        event.key.length > 0 &&
+        event.key.length <= 40 &&
+        typeof event.image === "string" &&
+        event.image.startsWith(pngPrefix) &&
+        typeof event.contentHash === "string"
+      );
+    case "reading":
+      return (
+        typeof event.values === "object" &&
+        event.values !== null &&
+        Object.values(event.values).every((entry) => typeof entry === "number")
+      );
+    case "movement":
+      return typeof event.position === "number" && (event.kind === "entry" || event.kind === "exit");
+    case "close":
+      return true;
+    case "post_inspection":
+      return event.result === "yes" || event.result === "no";
+    default:
+      return false;
+  }
 }
 
 /**
@@ -154,7 +173,7 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
   const actor = get_actor_from_session(session);
   const contentHash = await compute_content_hash(payload.entries);
   const outcomes: CaptureEventOutcome[] = [];
-  const ordered = payload.events.filter(is_sign_event).sort((first, second) => first.capturedAt.localeCompare(second.capturedAt));
+  const ordered = payload.events.filter(is_capture_event).sort((first, second) => first.capturedAt.localeCompare(second.capturedAt));
 
   for (const event of ordered) {
     const recorded = await offlineEvents.find_by_client_event_id(event.eventId);
@@ -164,18 +183,21 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
     }
 
     let errorCode: string | null = null;
-    if (event.contentHash !== contentHash) {
-      errorCode = "content_mismatch";
-    } else {
-      // Cada firma se revalida con las reglas del servidor (rol, autor, orden, una sola firma por apartado).
-      const info = { capturedAt: new Date(event.capturedAt).toISOString(), capturedBy: session.employeeNumber };
-      if (permit.permitTypeSlug === jsaSlug) {
+    const info = { capturedAt: new Date(event.capturedAt).toISOString(), capturedBy: session.employeeNumber };
+    if (event.type === "sign") {
+      if (event.contentHash !== contentHash) {
+        errorCode = "content_mismatch";
+      } else if (permit.permitTypeSlug === jsaSlug) {
+        // Cada firma se revalida con las reglas del servidor (rol, autor, orden, una sola firma por apartado).
         const signed = await sign_jsa_record(permit.id, event.key, event.image, actor, info);
         if (!signed.ok) errorCode = signed.target === "detail" ? (signed.errorCode ?? "rejected") : "rejected";
       } else {
         const signed = await sign_permit_offline(permit.id, event.key, event.image, actor, info);
         if (!signed.ok) errorCode = signed.errorCode;
       }
+    } else {
+      const done = await apply_operation_event(permit.id, event as OperationEvent, actor, { capturedBy: session.employeeNumber });
+      if (!done.ok) errorCode = done.errorCode;
     }
 
     await offlineEvents.append({
@@ -183,7 +205,7 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
       permitId: permit.id,
       permitClientId: payload.clientId,
       type: event.type,
-      key: event.key,
+      key: event.type === "sign" ? event.key : null,
       deviceId: payload.deviceId,
       capturedAt: new Date(event.capturedAt).toISOString(),
       appliedAt: new Date().toISOString(),

@@ -1,13 +1,14 @@
-import { confinedApprovalSignatures, is_reading_out_of_limits } from "@/config/espacios_confinados";
+import { confinedApprovalSignatures, confinedClosingSignature, confinedSlug, get_confined_executors, is_reading_out_of_limits } from "@/config/espacios_confinados";
 import { get_required_approvals } from "@/config/tipos_permiso";
-import { heightsApprovalSignatures } from "@/config/trabajos_alturas";
-import { hotWorkApprovalSignatures } from "@/config/trabajos_calientes";
+import { heightsApprovalSignatures, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
+import { hotWorkApprovalSignatures, hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { notify_permit_signed } from "@/lib/notificaciones/avisos";
 import { can_access_permit, can_sign_key, type PermitActor } from "./actor";
 import { can_sign_participant } from "./ejecutantes";
 import { sign_step, type OfflineSignatureInfo } from "./firma";
+import { is_valid_at } from "./operaciones_sin_conexion";
 
 const pngDataUrlPrefix = "data:image/png;base64,";
 const maxSignatureLength = 300_000;
@@ -51,7 +52,11 @@ export async function sign_permit_offline(
     Boolean(permit.fields[`executorAddedAt_${position}`]) &&
     Boolean(String(permit.fields[`executor${position}`] ?? "").trim()) &&
     !permit.fields[`executorRemovedAt_${position}`];
-  if (!isApprovalKey && !isExecutorKey) return { ok: false, errorCode: "key_unsupported" };
+  const verificationCount = permit.permitTypeSlug === heightsSlug ? heightsVerificationCount : permit.permitTypeSlug === hotWorkSlug ? hotWorkVerificationCount : 0;
+  const verificationPosition = key.startsWith("verification_") ? Number(key.slice("verification_".length)) : 0;
+  const isVerificationKey = verificationPosition >= 1 && verificationPosition <= verificationCount && Number.isInteger(verificationPosition);
+  const isClosingKey = permit.permitTypeSlug === confinedSlug && key === confinedClosingSignature.key;
+  if (!isApprovalKey && !isExecutorKey && !isVerificationKey && !isClosingKey) return { ok: false, errorCode: "key_unsupported" };
   if (isExecutorKey && !(await can_sign_participant(actor, permit.id, position, "executor"))) return { ok: false, errorCode: "participant_not_you" };
   if (permit.signatures.some((item) => item.key === key)) return { ok: false, errorCode: "already_signed" };
   if (permit.status === "closed" && !isExecutorKey) return { ok: false, errorCode: "closed" };
@@ -62,13 +67,27 @@ export async function sign_permit_offline(
     if (permit.permitTypeSlug === "espacios-confinados" && is_reading_out_of_limits(permit, 1)) return { ok: false, errorCode: "initial_limits" };
   }
 
+  if (isVerificationKey) {
+    if (permit.status !== "approved") return { ok: false, errorCode: "status" };
+    if (!is_valid_at(permit, offline.capturedAt)) return { ok: false, errorCode: "expired" };
+    if (verificationPosition > 1 && !permit.signatures.some((item) => item.key === `verification_${verificationPosition - 1}`)) {
+      return { ok: false, errorCode: "order" };
+    }
+  }
+  if (isClosingKey) {
+    if (permit.status !== "approved") return { ok: false, errorCode: "status" };
+    // HSEA verifica las condiciones finales: nadie debe seguir dentro.
+    const inside = get_confined_executors(permit).some((_, index) => permit.fields[`entry${index + 1}At`] && !permit.fields[`exit${index + 1}At`]);
+    if (inside) return { ok: false, errorCode: "inside" };
+  }
+
   const attempt = await sign_step(actor, permit, key, image, offline);
   if (!attempt.ok) return { ok: false, errorCode: attempt.errorCode };
 
   const now = new Date().toISOString();
   const signatures = [...permit.signatures, attempt.signature];
   const allApproved = get_required_approvals(permit, approvals).every((item) => signatures.some((signature) => signature.key === item.key));
-  const status = isApprovalKey && allApproved ? "approved" : permit.status;
+  const status = isClosingKey ? "closed" : isApprovalKey && allApproved ? "approved" : permit.status;
   const updated = await repositories.permits.save({ ...permit, signatures, status, updatedAt: now, updatedBy: actor.actorId });
   await repositories.audit.append_event({
     entityType: "permisos_trabajo",

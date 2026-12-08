@@ -2,6 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { get_offline_store } from "./base_local";
 import {
+  add_capture_event,
   add_sign_event,
   apply_sync_outcome,
   create_capture,
@@ -92,6 +93,19 @@ describe("firmas de una captura", () => {
     expect(signed.events.map((item) => item.eventId)).toEqual(["e2"]);
     expect(get_upload_queue([release_capture(signed)])).toHaveLength(1);
     expect(() => add_sign_event({ ...held, status: "sincronizado" }, event)).toThrow();
+  });
+});
+
+describe("eventos de operación", () => {
+  it("una captura ya subida vuelve a la cola al agregarle un evento, y no admite eventos si fue rechazada", () => {
+    const base = make_capture("c1", "100", "2026-12-01T00:00:00.000Z");
+    const synced = { ...base, status: "sincronizado" as const, result: { permitId: "p", folio: "F", syncedAt: now, events: [] } };
+    const event = { eventId: "e1", type: "close" as const, capturedAt: now };
+    const updated = add_capture_event(synced, event);
+    expect(updated.status).toBe("pendiente");
+    expect(updated.result?.folio).toBe("F");
+    expect(get_upload_queue([updated])).toHaveLength(1);
+    expect(() => add_capture_event({ ...base, status: "rechazado" }, event)).toThrow();
   });
 });
 

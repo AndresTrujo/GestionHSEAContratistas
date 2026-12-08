@@ -53,7 +53,7 @@ export function OfflineSign() {
         : undefined);
     if (name) rows.push({ key: `participant_${position}`, label: t("participant", { position, name }) });
   }
-  const signedKeys = new Set(capture.events.map((event) => event.key));
+  const signedKeys = new Set(capture.events.flatMap((event) => (event.type === "sign" ? [event.key] : [])));
 
   const sign = async (key: string, image: string) => {
     const store = await get_offline_store();
