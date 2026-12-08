@@ -32,6 +32,7 @@ const knownErrors = [
   "key_unsupported",
   "event_unsupported",
   "role",
+  "extension",
 ] as const;
 
 function is_known_error(code: string): code is (typeof knownErrors)[number] {

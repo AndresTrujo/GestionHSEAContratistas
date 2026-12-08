@@ -1,6 +1,6 @@
 import { confinedApprovalSignatures, confinedClosingSignature, confinedSlug, get_confined_executors, is_reading_out_of_limits } from "@/config/espacios_confinados";
 import { get_required_approvals } from "@/config/tipos_permiso";
-import { heightsApprovalSignatures, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
+import { heightsApprovalSignatures, heightsMaxExtensionHours, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
 import { hotWorkApprovalSignatures, hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
@@ -37,6 +37,7 @@ export async function sign_permit_offline(
   image: string,
   actor: PermitActor,
   offline: OfflineSignatureInfo,
+  extension?: { hours: number; from: string; to: string },
 ): Promise<SignOfflineResult> {
   const repositories = get_repositories();
   const permit = await repositories.permits.get_by_id(permitId);
@@ -56,7 +57,8 @@ export async function sign_permit_offline(
   const verificationPosition = key.startsWith("verification_") ? Number(key.slice("verification_".length)) : 0;
   const isVerificationKey = verificationPosition >= 1 && verificationPosition <= verificationCount && Number.isInteger(verificationPosition);
   const isClosingKey = permit.permitTypeSlug === confinedSlug && key === confinedClosingSignature.key;
-  if (!isApprovalKey && !isExecutorKey && !isVerificationKey && !isClosingKey) return { ok: false, errorCode: "key_unsupported" };
+  const isExtensionKey = permit.permitTypeSlug === heightsSlug && key === "extension";
+  if (!isApprovalKey && !isExecutorKey && !isVerificationKey && !isClosingKey && !isExtensionKey) return { ok: false, errorCode: "key_unsupported" };
   if (isExecutorKey && !(await can_sign_participant(actor, permit.id, position, "executor"))) return { ok: false, errorCode: "participant_not_you" };
   if (permit.signatures.some((item) => item.key === key)) return { ok: false, errorCode: "already_signed" };
   if (permit.status === "closed" && !isExecutorKey) return { ok: false, errorCode: "closed" };
@@ -74,6 +76,24 @@ export async function sign_permit_offline(
       return { ok: false, errorCode: "order" };
     }
   }
+  const extensionFields: Record<string, string | number> = {};
+  if (isExtensionKey) {
+    if (permit.status !== "approved") return { ok: false, errorCode: "status" };
+    if (!is_valid_at(permit, offline.capturedAt)) return { ok: false, errorCode: "expired" };
+    if (
+      !extension ||
+      !Number.isInteger(extension.hours) ||
+      extension.hours < 1 ||
+      extension.hours > heightsMaxExtensionHours ||
+      !extension.from ||
+      !extension.to
+    ) {
+      return { ok: false, errorCode: "extension" };
+    }
+    extensionFields.extensionHours = extension.hours;
+    extensionFields.extensionFrom = extension.from;
+    extensionFields.extensionTo = extension.to;
+  }
   if (isClosingKey) {
     if (permit.status !== "approved") return { ok: false, errorCode: "status" };
     // HSEA verifica las condiciones finales: nadie debe seguir dentro.
@@ -88,7 +108,7 @@ export async function sign_permit_offline(
   const signatures = [...permit.signatures, attempt.signature];
   const allApproved = get_required_approvals(permit, approvals).every((item) => signatures.some((signature) => signature.key === item.key));
   const status = isClosingKey ? "closed" : isApprovalKey && allApproved ? "approved" : permit.status;
-  const updated = await repositories.permits.save({ ...permit, signatures, status, updatedAt: now, updatedBy: actor.actorId });
+  const updated = await repositories.permits.save({ ...permit, fields: { ...permit.fields, ...extensionFields }, signatures, status, updatedAt: now, updatedBy: actor.actorId });
   await repositories.audit.append_event({
     entityType: "permisos_trabajo",
     entityId: permit.id,

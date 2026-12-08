@@ -785,6 +785,7 @@ export function create_organization_repositories(
           signedAt: new Date().toISOString(),
           image: input.image,
           documentHash: input.documentHash,
+          ...(input.capture ? { capture: input.capture } : {}),
         };
         store.signatures.push(signature);
         await append_audit_for_signer(input.signer, "firmar", "permisos_trabajo", input.permitId, {

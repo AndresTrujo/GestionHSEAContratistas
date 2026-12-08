@@ -59,7 +59,7 @@ export async function sign_step(
   image: string,
   offline?: OfflineSignatureInfo,
 ): Promise<SignStepResult> {
-  const result = await sign_step_core(actor, permit, key, image);
+  const result = await sign_step_core(actor, permit, key, image, offline);
   if (!result.ok || !offline) return result;
   // Firma recabada sin conexión: se conserva la hora del dispositivo y quién operó el dispositivo.
   return { ok: true, signature: { ...result.signature, capturedAt: offline.capturedAt, origin: "offline", capturedBy: offline.capturedBy } };
@@ -76,6 +76,7 @@ async function sign_step_core(
   permit: WorkPermit,
   key: string,
   image: string,
+  offline?: OfflineSignatureInfo,
 ): Promise<SignStepResult> {
   const repositories = get_repositories();
   const signer = to_signer(actor);
@@ -134,6 +135,7 @@ async function sign_step_core(
     area: permit.area,
     image,
     documentHash: hash_permit_content(permit),
+    ...(offline ? { capture: offline } : {}),
   });
   if (!result.ok) return { ok: false, errorCode: `firma_${result.reason}` };
   return {

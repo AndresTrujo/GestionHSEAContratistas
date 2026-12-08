@@ -265,6 +265,18 @@ describe("operación sin conexión (verificaciones, lecturas, movimientos, cierr
     expect(again).toMatchObject({ events: [{ result: "duplicado" }, { result: "duplicado" }] });
   });
 
+  it("aplica la revalidación de alturas con sus horas y rechaza una inválida", async () => {
+    const { payload, permitId } = await create_approved("trabajos-en-alturas");
+    const hash = await compute_content_hash(payload.entries);
+    const base = { type: "sign" as const, key: "extension", image: pngImage, capturedAt: "2026-12-20T17:00:00.000Z", contentHash: hash };
+    const invalid = { ...base, eventId: crypto.randomUUID(), extension: { hours: 9, from: "18:00", to: "22:00" } };
+    const valid = { ...base, eventId: crypto.randomUUID(), extension: { hours: 3, from: "18:00", to: "21:00" } };
+    const result = await process_capture(session, { ...payload, events: [invalid, valid] }, now);
+    expect(result).toMatchObject({ status: "synced_with_issues", events: [{ errorCode: "extension" }, { result: "aplicado" }] });
+    const permit = await get_repositories().permits.get_by_id(permitId);
+    expect(permit?.fields).toMatchObject({ extensionHours: 3, extensionFrom: "18:00", extensionTo: "21:00" });
+  });
+
   it("rechaza la verificación 2 sin la 1, y una verificación fuera de la vigencia del día", async () => {
     const { payload } = await create_approved("trabajos-en-alturas");
     const hash = await compute_content_hash(payload.entries);

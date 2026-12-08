@@ -93,6 +93,8 @@ export interface CaptureSignEvent {
   capturedAt: string;
   /** sha256 del contenido (entries) vigente al firmar: si cambia, la firma no se aplica. */
   contentHash: string;
+  /** Solo en la revalidación (`key: "extension"`) de trabajos en alturas. */
+  extension?: { hours: number; from: string; to: string };
 }
 
 /** Lectura de atmósfera de un espacio confinado (valores por gas: o2, co, h2s, lel). */
