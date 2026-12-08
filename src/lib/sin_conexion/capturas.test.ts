@@ -265,6 +265,18 @@ describe("operación sin conexión (verificaciones, lecturas, movimientos, cierr
     expect(again).toMatchObject({ events: [{ result: "duplicado" }, { result: "duplicado" }] });
   });
 
+  it("el autor recaba la firma del ejecutante en su dispositivo (D4)", async () => {
+    const slug = "trabajos-en-alturas";
+    const entries = entries_for(slug);
+    const base = make_payload({ permitTypeSlug: slug, entries });
+    const event = { eventId: crypto.randomUUID(), type: "sign" as const, key: "executor_participant_1", image: pngImage, capturedAt: "2026-12-20T09:20:00.000Z", contentHash: await compute_content_hash(entries) };
+    const result = await process_capture(session, { ...base, events: [event] }, now);
+    expect(result).toMatchObject({ status: "synced", events: [{ result: "aplicado" }] });
+    if (result.status !== "synced") return;
+    const permit = await get_repositories().permits.get_by_id(result.permitId);
+    expect(permit?.signatures.find((item) => item.key === "executor_participant_1")).toMatchObject({ origin: "offline", capturedBy: session.employeeNumber });
+  });
+
   it("aplica la revalidación de alturas con sus horas y rechaza una inválida", async () => {
     const { payload, permitId } = await create_approved("trabajos-en-alturas");
     const hash = await compute_content_hash(payload.entries);
