@@ -1,0 +1,131 @@
+import { beforeAll, describe, expect, it, vi } from "vitest";
+
+vi.mock("next/navigation", () => ({ redirect: () => undefined }));
+vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
+const sessionHolder = vi.hoisted(() => ({ current: null as unknown }));
+vi.mock("@/lib/auth/sesion", () => ({ get_session: async () => sessionHolder.current }));
+vi.mock("@/lib/notificaciones/avisos", () => ({ notify_permit_created: () => undefined, notify_permit_signed: () => undefined }));
+
+import type { EmployeeSession } from "@/lib/auth/sesion";
+import { get_repositories } from "@/lib/data/proveedor_datos";
+import { create_offline_grant } from "./autorizacion";
+import { parse_capture_payload, process_capture } from "./capturas";
+import { offlineSchemaVersion, type CapturePayload } from "./tipos";
+
+const session: EmployeeSession = {
+  kind: "EMPLEADO",
+  employeeNumber: "FISE1",
+  name: "Field Service",
+  jobTitle: "Técnico",
+  roleCodes: ["FISE"],
+  permissions: ["sin_conexion:usar"],
+};
+const deviceId = "d1d1d1d1-0000-4000-8000-000000000001";
+const now = new Date("2026-12-20T12:00:00.000Z");
+
+function make_payload(overrides: Partial<CapturePayload> = {}, extra: [string, string][] = []): CapturePayload {
+  return {
+    schemaVersion: offlineSchemaVersion,
+    clientId: crypto.randomUUID(),
+    permitTypeSlug: "analisis-seguridad-jsa",
+    deviceId,
+    capturedAt: "2026-12-20T09:00:00.000Z",
+    provisionalFolio: "JSA-OFF-D1D1-001",
+    dataVersion: "v1",
+    offlineGrant: create_offline_grant({ employeeNumber: session.employeeNumber, deviceId, issuedAt: "2026-12-01T00:00:00.000Z" }),
+    events: [],
+    entries: [
+      ["date", "2026-12-20"],
+      ["time", "09:00"],
+      ["jobName", "Cambio de motor"],
+      ["location", "Línea 3"],
+      ["permitHeights", "no"],
+      ["permitConfined", "no"],
+      ["permitHot", "no"],
+      ["permitHazardous", "yes"],
+      ["step1Description", "Bloqueo de energía"],
+      ["step1Hazards", "1.1"],
+      ["step1Controls", "Candado"],
+      ["step1P", "2"],
+      ["step1S", "3"],
+      ["participant1Name", "Ayudante"],
+      ["participant1Job", "Técnico"],
+      ["participant1Company", "TFS"],
+      ["departmentId", "24"],
+      ...extra,
+    ],
+    ...overrides,
+  };
+}
+
+beforeAll(async () => {
+  sessionHolder.current = session;
+  await get_repositories().offlineDevices.register({ deviceId, employeeNumber: session.employeeNumber, platform: "Android" });
+});
+
+describe("process_capture", () => {
+  it("crea el permiso con origen offline y folio definitivo, y no duplica al reenviar", async () => {
+    const payload = make_payload();
+    const first = await process_capture(session, payload, now);
+    expect(first.status).toBe("synced");
+    if (first.status !== "synced") return;
+    expect(first.folio).toMatch(/^JSA-2026-\d{4}$/);
+
+    const permit = await get_repositories().permits.get_by_id(first.permitId);
+    expect(permit?.offline).toMatchObject({ clientId: payload.clientId, deviceId, provisionalFolio: "JSA-OFF-D1D1-001" });
+    expect(permit?.fields.selfApprovalFise).toBe(true);
+
+    const second = await process_capture(session, payload, now);
+    expect(second).toMatchObject({ status: "synced", permitId: first.permitId, folio: first.folio });
+    const all = await get_repositories().permits.list_by_type("analisis-seguridad-jsa");
+    expect(all.filter((item) => item.offline?.clientId === payload.clientId)).toHaveLength(1);
+  });
+
+  it("rechaza el grant de otro empleado, un dispositivo desconocido o un rol sin FISE", async () => {
+    const other = { ...session, employeeNumber: "OTRO" };
+    expect(await process_capture(other, make_payload(), now)).toEqual({ status: "rejected", errorCode: "grant_employee" });
+    const unknownDevice = "d1d1d1d1-0000-4000-8000-000000000099";
+    const unknown = make_payload({
+      deviceId: unknownDevice,
+      offlineGrant: create_offline_grant({ employeeNumber: session.employeeNumber, deviceId: unknownDevice, issuedAt: "2026-12-01T00:00:00.000Z" }),
+    });
+    expect(await process_capture(session, unknown, now)).toEqual({ status: "rejected", errorCode: "device_unknown" });
+    expect(await process_capture({ ...session, roleCodes: [] }, make_payload(), now)).toEqual({ status: "rejected", errorCode: "not_allowed" });
+    expect(await process_capture(session, make_payload({ offlineGrant: "x.y" }), now)).toEqual({ status: "rejected", errorCode: "grant_invalid" });
+  });
+
+  it("acepta lo capturado antes de revocar el dispositivo y rechaza lo capturado después", async () => {
+    const revokedDevice = "d1d1d1d1-0000-4000-8000-000000000002";
+    const repositories = get_repositories();
+    await repositories.offlineDevices.register({ deviceId: revokedDevice, employeeNumber: session.employeeNumber, platform: "iOS" });
+    const revoked = await repositories.offlineDevices.revoke(revokedDevice, "ADMIN");
+    const revokedAt = new Date(revoked?.revokedAt ?? now).getTime();
+    const grant = create_offline_grant({ employeeNumber: session.employeeNumber, deviceId: revokedDevice, issuedAt: "2026-12-01T00:00:00.000Z" });
+
+    const before = make_payload({ deviceId: revokedDevice, offlineGrant: grant, capturedAt: new Date(revokedAt - 60_000).toISOString() });
+    expect((await process_capture(session, before, new Date(revokedAt + 60_000))).status).toBe("synced");
+    const after = make_payload({ deviceId: revokedDevice, offlineGrant: grant, capturedAt: new Date(revokedAt + 1000).toISOString() });
+    expect(await process_capture(session, after, new Date(revokedAt + 60_000))).toEqual({ status: "rejected", errorCode: "device_revoked" });
+  });
+
+  it("rechaza un reloj adelantado más de un día", async () => {
+    const future = make_payload({ capturedAt: "2026-12-25T09:00:00.000Z" });
+    expect(await process_capture(session, future, now)).toEqual({ status: "rejected", errorCode: "clock_invalid" });
+  });
+
+  it("devuelve el error de contenido del formulario como rechazo editable", async () => {
+    const invalid = make_payload({ entries: [["jobName", "Sin pasos"]] });
+    const result = await process_capture(session, invalid, now);
+    expect(result.status).toBe("rejected");
+  });
+});
+
+describe("parse_capture_payload", () => {
+  it("exige forma válida y solo el JSA", () => {
+    expect(parse_capture_payload(make_payload()).ok).toBe(true);
+    expect(parse_capture_payload({}).ok).toBe(false);
+    expect(parse_capture_payload({ ...make_payload(), permitTypeSlug: "otro" })).toEqual({ ok: false, errorCode: "permit_type_unsupported" });
+    expect(parse_capture_payload({ ...make_payload(), clientId: "no-uuid" })).toEqual({ ok: false, errorCode: "invalid_payload" });
+    expect(parse_capture_payload({ ...make_payload(), schemaVersion: 99 })).toEqual({ ok: false, errorCode: "schema_unsupported" });
+  });
+});

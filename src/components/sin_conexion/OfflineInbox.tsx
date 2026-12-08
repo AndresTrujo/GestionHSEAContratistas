@@ -17,6 +17,7 @@ const knownErrors = [
   "grant_invalid",
   "not_allowed",
   "invalid_content",
+  "clock_invalid",
 ] as const;
 
 function is_known_error(code: string): code is (typeof knownErrors)[number] {
