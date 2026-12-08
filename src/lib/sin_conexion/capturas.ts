@@ -163,6 +163,24 @@ function is_capture_event(value: unknown): value is CaptureEvent {
   }
 }
 
+/** ¿Es la firma de un participante o ejecutante? Estas firmas no dependen de la autorización del permiso. */
+function is_participant_sign(event: CaptureEvent): boolean {
+  return event.type === "sign" && (event.key.startsWith("participant_") || event.key.startsWith("executor_participant_"));
+}
+
+/**
+ * Orden en que se aplican los eventos: las firmas de participantes y ejecutantes primero y el resto después, cada
+ * grupo por hora de captura. En línea el responsable firma cuando ya firmaron todos los participantes; en campo
+ * el autor puede firmar primero (el dispositivo no lo impide), y aplicarlo en ese orden haría que el servidor
+ * rechazara la autorización. La hora de captura de cada firma se conserva tal cual.
+ */
+export function order_capture_events(events: CaptureEvent[]): CaptureEvent[] {
+  return [...events].sort((first, second) => {
+    const rank = Number(!is_participant_sign(first)) - Number(!is_participant_sign(second));
+    return rank !== 0 ? rank : first.capturedAt.localeCompare(second.capturedAt);
+  });
+}
+
 /**
  * Aplica las firmas capturadas, en orden de captura. Cada evento es idempotente (`eventId`): uno ya recibido no se
  * repite. Una firma cuyo contenido cambió respecto de lo que firmó (huella distinta) o que no cumple las reglas
@@ -173,7 +191,7 @@ async function apply_events(permit: WorkPermit, session: EmployeeSession, payloa
   const actor = get_actor_from_session(session);
   const contentHash = await compute_content_hash(payload.entries);
   const outcomes: CaptureEventOutcome[] = [];
-  const ordered = payload.events.filter(is_capture_event).sort((first, second) => first.capturedAt.localeCompare(second.capturedAt));
+  const ordered = order_capture_events(payload.events.filter(is_capture_event));
 
   for (const event of ordered) {
     const recorded = await offlineEvents.find_by_client_event_id(event.eventId);

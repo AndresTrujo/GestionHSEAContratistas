@@ -3,6 +3,9 @@
 import { useContext, useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
+import { SectionCard } from "@/components/permisos/SectionCard";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { OfflineSignaturePad } from "./OfflineSignaturePad";
 import { OfflineOwnerContext } from "./OfflineShell";
 import { get_self_approval_role } from "@/config/tipos_permiso";
@@ -39,14 +42,15 @@ export function OfflineSign() {
 
   const values = new Map(capture.entries);
   const isJsa = capture.permitTypeSlug === jsaSlug;
-  const rows: SignRow[] = [{ key: isJsa ? "executor" : (get_self_approval_role(capture.permitTypeSlug) ?? "executor"), label: isJsa ? t("executor") : t("authorization") }];
+  const authorization: SignRow = { key: isJsa ? "executor" : (get_self_approval_role(capture.permitTypeSlug) ?? "executor"), label: isJsa ? t("executor") : t("authorization") };
+  const others: SignRow[] = [];
   // Participantes del JSA y ejecutantes de los demás permisos firman aquí, en el dispositivo del autor (D4).
   for (let position = 1; !isJsa && position <= 100; position += 1) {
     const tfs = values.get(`executorTfs${position}`);
     const name =
       values.get(`executor${position}`) ||
       (tfs ? stored.package.tfsEmployees.find((item) => item.employeeNumber === tfs)?.name : undefined);
-    if (name) rows.push({ key: `executor_participant_${position}`, label: t("executorRow", { position, name }) });
+    if (name) others.push({ key: `executor_participant_${position}`, label: t("executorRow", { position, name }) });
   }
   for (let position = 1; isJsa && position <= 100; position += 1) {
     const employeeNumber = values.get(`participantEmployee${position}`);
@@ -58,9 +62,12 @@ export function OfflineSign() {
       (staffId
         ? stored.package.providers.find((item) => item.id === providerId)?.staff.find((item) => String(item.id) === staffId)?.name
         : undefined);
-    if (name) rows.push({ key: `participant_${position}`, label: t("participant", { position, name }) });
+    if (name) others.push({ key: `participant_${position}`, label: t("participant", { position, name }) });
   }
   const signedKeys = new Set(capture.events.flatMap((event) => (event.type === "sign" ? [event.key] : [])));
+  // Como en línea: en el JSA el responsable firma cuando ya firmaron todos los participantes.
+  const waitingParticipants = isJsa && others.some((row) => !signedKeys.has(row.key));
+  const authorizationSigned = signedKeys.has(authorization.key);
 
   const sign = async (key: string, image: string) => {
     const store = await get_offline_store();
@@ -87,29 +94,37 @@ export function OfflineSign() {
     window.location.assign("/sin-conexion/bandeja");
   };
 
+  const render_row = (row: SignRow, disabled = false) => (
+    <li key={row.key} className="flex flex-wrap items-center justify-between gap-3 py-3">
+      <span className="min-w-0 flex-1 basis-56 font-bold text-brand-navy">{row.label}</span>
+      {signedKeys.has(row.key) && <StatusBadge tone="success">{t("signed")}</StatusBadge>}
+      <OfflineSignaturePad
+        label={row.label}
+        buttonLabel={signedKeys.has(row.key) ? t("resign") : t("sign")}
+        disabled={disabled}
+        on_confirm={(image) => sign(row.key, image)}
+      />
+    </li>
+  );
+
   return (
-    <div className="space-y-4">
-      <h1 className="text-4xl uppercase">{t("title")}</h1>
-      <p className="text-neutral-dark">{t("intro", { folio: capture.provisionalFolio })}</p>
-      <ul className="space-y-3">
-        {rows.map((row) => (
-          <li key={row.key} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-neutral-light bg-white p-4">
-            <span className="font-bold text-brand-navy">{row.label}</span>
-            {signedKeys.has(row.key) ? (
-              <span className="font-bold text-brand-green">{t("signed")}</span>
-            ) : null}
-            <OfflineSignaturePad
-              label={row.label}
-              buttonLabel={signedKeys.has(row.key) ? t("resign") : t("sign")}
-              on_confirm={(image) => sign(row.key, image)}
-            />
-          </li>
-        ))}
-      </ul>
-      <p className="text-sm text-neutral-dark">{t("later")}</p>
-      <button type="button" onClick={finish} className={primaryButtonClass}>
-        {t("finish")}
-      </button>
-    </div>
+    <>
+      <PageHeader title={t("title")} subtitle={t("intro", { folio: capture.provisionalFolio })} />
+      <div className="space-y-6">
+        {others.length > 0 && (
+          <SectionCard step={1} title={t("signersTitle")}>
+            <ul className="divide-y divide-neutral-light/60">{others.map((row) => render_row(row))}</ul>
+          </SectionCard>
+        )}
+        <SectionCard step={others.length > 0 ? 2 : 1} title={authorization.label} description={waitingParticipants ? t("participantsFirst") : undefined}>
+          <ul>{render_row(authorization, waitingParticipants)}</ul>
+        </SectionCard>
+        <p className="text-sm text-neutral-dark">{t("later")}</p>
+        {!authorizationSigned && <p className="rounded-xl border border-brand-cyan bg-cyan-50 px-4 py-3 text-sm text-brand-navy">{t("authorizationRequired")}</p>}
+        <button type="button" onClick={finish} disabled={!authorizationSigned} className={primaryButtonClass}>
+          {t("finish")}
+        </button>
+      </div>
+    </>
   );
 }

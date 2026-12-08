@@ -6,6 +6,10 @@ import { inputClass, labelClass, primaryButtonClass, secondaryButtonClass } from
 import { confinedClosingSignature, confinedGases, confinedReadingCount, confinedSlug } from "@/config/espacios_confinados";
 import { heightsMaxExtensionHours, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
 import { hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
+import { SectionCard } from "@/components/permisos/SectionCard";
+import { FormAlert } from "@/components/permisos/FormAlert";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { StatusBadge } from "@/components/ui/StatusBadge";
 import { OfflineOwnerContext } from "./OfflineShell";
 import { OfflineSignaturePad } from "./OfflineSignaturePad";
 import { compute_content_hash } from "@/lib/sin_conexion/entradas";
@@ -119,30 +123,31 @@ export function OfflineOperate() {
     capture.events.some((event) => event.type === "movement" && event.position === position && event.kind === kind);
 
   return (
-    <div className="space-y-6">
-      <h1 className="text-4xl uppercase">{t("title")}</h1>
-      <p className="text-neutral-dark">{t("intro", { folio: capture.result?.folio ?? capture.provisionalFolio })}</p>
-      {error && <p role="alert" className="rounded-lg border border-brand-cyan bg-white p-3 text-brand-navy">{error}</p>}
+    <>
+      <PageHeader title={t("title")} subtitle={t("intro", { folio: capture.result?.folio ?? capture.provisionalFolio })} />
+      <div className="space-y-6">
+      {error && <FormAlert>{error}</FormAlert>}
 
       {verificationCount > 0 && (
-        <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-          <h2 className="text-xl uppercase">{t("verifications")}</h2>
-          <ul className="space-y-2">
+        <SectionCard title={t("verifications")}>
+<div className="space-y-3">
+          <ul className="divide-y divide-neutral-light/60">
             {Array.from({ length: verificationCount }, (_, index) => index + 1).map((position) => (
-              <li key={position} className="flex flex-wrap items-center justify-between gap-3">
+              <li key={position} className="flex flex-wrap items-center justify-between gap-3 py-3">
                 <span className="font-bold text-brand-navy">{t("verification", { position })}</span>
-                {signedKeys.has(`verification_${position}`) && <span className="font-bold text-brand-green">{t("signed")}</span>}
+                {signedKeys.has(`verification_${position}`) && <StatusBadge tone="success">{t("signed")}</StatusBadge>}
                 <OfflineSignaturePad label={t("verification", { position })} buttonLabel={signedKeys.has(`verification_${position}`) ? t("resign") : t("sign")} on_confirm={(image) => sign(`verification_${position}`, image)} />
               </li>
             ))}
           </ul>
-        </section>
+        </div>
+</SectionCard>
       )}
 
       {slug === confinedSlug && (
         <>
-          <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-            <h2 className="text-xl uppercase">{t("readings")}</h2>
+          <SectionCard title={t("readings")}>
+<div className="space-y-3">
             <p className="text-sm text-neutral-dark">{t("readingsCount", { count: readingsDone, max: confinedReadingCount - 1 })}</p>
             <form onSubmit={save_reading} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {confinedGases.map((gas) => (
@@ -155,16 +160,17 @@ export function OfflineOperate() {
                 <button type="submit" className={primaryButtonClass}>{t("saveReading")}</button>
               </div>
             </form>
-          </section>
+          </div>
+</SectionCard>
 
-          <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-            <h2 className="text-xl uppercase">{t("movements")}</h2>
+          <SectionCard title={t("movements")}>
+<div className="space-y-3">
             <p className="text-sm text-neutral-dark">{t("movementsHint")}</p>
-            <ul className="space-y-2">
+            <ul className="divide-y divide-neutral-light/60">
               {executors.map((name, index) => {
                 const position = index + 1;
                 return name ? (
-                  <li key={position} className="flex flex-wrap items-center justify-between gap-3">
+                  <li key={position} className="flex flex-wrap items-center justify-between gap-3 py-3">
                     <span className="font-bold text-brand-navy">{position}. {name}</span>
                     <span className="flex gap-2">
                       <button type="button" disabled={moved(position, "entry")} onClick={() => void add((now) => ({ eventId: crypto.randomUUID(), type: "movement", position, kind: "entry", capturedAt: now }))} className={secondaryButtonClass}>
@@ -178,28 +184,31 @@ export function OfflineOperate() {
                 ) : null;
               })}
             </ul>
-          </section>
+          </div>
+</SectionCard>
 
-          <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-            <h2 className="text-xl uppercase">{t("closing")}</h2>
+          <SectionCard title={t("closing")}>
+<div className="space-y-3">
             <p className="text-sm text-neutral-dark">{t("closingHint")}</p>
             <OfflineSignaturePad label={t("closing")} buttonLabel={signedKeys.has(confinedClosingSignature.key) ? t("resign") : t("sign")} on_confirm={(image) => sign(confinedClosingSignature.key, image)} />
-          </section>
+          </div>
+</SectionCard>
         </>
       )}
 
       {slug === heightsSlug && (
-        <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-          <h2 className="text-xl uppercase">{t("closeTitle")}</h2>
+        <SectionCard title={t("closeTitle")}>
+<div className="space-y-3">
           <button type="button" disabled={capture.events.some((event) => event.type === "close")} onClick={() => void add((now) => ({ eventId: crypto.randomUUID(), type: "close", capturedAt: now }))} className={secondaryButtonClass}>
             {capture.events.some((event) => event.type === "close") ? t("closeDone") : t("close")}
           </button>
-        </section>
+        </div>
+</SectionCard>
       )}
 
       {slug === heightsSlug && (
-        <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-          <h2 className="text-xl uppercase">{t("extensionTitle")}</h2>
+        <SectionCard title={t("extensionTitle")}>
+<div className="space-y-3">
           <p className="text-sm text-neutral-dark">{t("extensionHint", { max: heightsMaxExtensionHours })}</p>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
@@ -224,12 +233,13 @@ export function OfflineOperate() {
           ) : (
             <p className="text-sm text-neutral-dark">{t("extensionIncomplete")}</p>
           )}
-        </section>
+        </div>
+</SectionCard>
       )}
 
       {slug === hotWorkSlug && (
-        <section className="space-y-3 rounded-xl border border-neutral-light bg-white p-4">
-          <h2 className="text-xl uppercase">{t("postInspection")}</h2>
+        <SectionCard title={t("postInspection")}>
+<div className="space-y-3">
           <p className="text-sm text-neutral-dark">{t("postInspectionHint")}</p>
           <span className="flex gap-2">
             {(["yes", "no"] as const).map((result) => (
@@ -238,12 +248,12 @@ export function OfflineOperate() {
               </button>
             ))}
           </span>
-        </section>
+        </div>
+</SectionCard>
       )}
 
       {capture.events.length > 0 && (
-        <section className="rounded-xl border border-neutral-light bg-white p-4">
-          <h2 className="mb-2 text-xl uppercase">{t("recorded")}</h2>
+        <SectionCard title={t("recorded")}>
           <ul className="space-y-1 text-sm text-neutral-dark">
             {capture.events.map((event) => (
               <li key={event.eventId}>
@@ -251,12 +261,13 @@ export function OfflineOperate() {
               </li>
             ))}
           </ul>
-        </section>
+        </SectionCard>
       )}
 
       <button type="button" onClick={upload} className={primaryButtonClass}>
         {t("upload")}
       </button>
-    </div>
+      </div>
+    </>
   );
 }

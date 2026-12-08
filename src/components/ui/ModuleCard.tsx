@@ -11,14 +11,15 @@ interface ModuleCardProps {
   badge?: number;
   /** Texto para lectores de pantalla después del contador (p. ej. "pendientes"). */
   badgeLabel?: string;
+  /** Enlace de documento completo (`<a>`) en lugar de navegación del cliente: para el modo sin conexión, donde el service worker sirve la página. */
+  plain?: boolean;
 }
 
-export function ModuleCard({ title, description, href, icon, badge, badgeLabel = "pendientes" }: ModuleCardProps) {
-  return (
-    <Link
-      href={href}
-      className="group flex h-full items-start gap-4 rounded-xl border border-neutral-light bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-cyan hover:shadow-md motion-reduce:transform-none"
-    >
+export function ModuleCard({ title, description, href, icon, badge, badgeLabel = "pendientes", plain = false }: ModuleCardProps) {
+  const className =
+    "group flex h-full items-start gap-4 rounded-xl border border-neutral-light bg-white p-5 shadow-sm transition hover:-translate-y-0.5 hover:border-brand-cyan hover:shadow-md motion-reduce:transform-none";
+  const content = (
+    <>
       {icon && (
         <div aria-hidden="true" className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg bg-brand-navy text-brand-cyan">
           {icon}
@@ -50,6 +51,15 @@ export function ModuleCard({ title, description, href, icon, badge, badgeLabel =
       >
         <path d="m9 6 6 6-6 6" />
       </svg>
+    </>
+  );
+  return plain ? (
+    <a href={href} className={className}>
+      {content}
+    </a>
+  ) : (
+    <Link href={href} className={className}>
+      {content}
     </Link>
   );
 }

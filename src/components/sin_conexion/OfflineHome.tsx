@@ -3,6 +3,9 @@
 import { useContext, useEffect, useState } from "react";
 import { useLocale, useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
+import { ModuleCard } from "@/components/ui/ModuleCard";
+import { ModuleIcon } from "@/components/ui/ModuleIcon";
+import { PageHeader } from "@/components/ui/PageHeader";
 import { OfflineOwnerContext } from "./OfflineShell";
 import { download_offline_package, get_storage_usage, is_package_stale } from "@/lib/sin_conexion/cliente/preparar";
 
@@ -19,6 +22,7 @@ const newLinks = [
 export function OfflineHome() {
   const t = useTranslations("offline.home");
   const p = useTranslations("permits");
+  const nav = useTranslations("offline.shell");
   const locale = useLocale();
   const { loading, stored, pendingCount, reload } = useContext(OfflineOwnerContext);
   const [usage, set_usage] = useState<{ usedBytes: number; quotaBytes: number; ratio: number } | null>(null);
@@ -42,28 +46,38 @@ export function OfflineHome() {
   };
 
   return (
-    <div className="space-y-4">
-      <h1 className="text-4xl uppercase">{t("title")}</h1>
-      <p className="text-neutral-dark">{t("packageDate", { date: new Date(stored.package.generatedAt).toLocaleString(locale) })}</p>
-      {stale && <p className="rounded-lg border border-brand-cyan bg-white p-3 text-brand-navy">{t("stale")}</p>}
+    <>
+      <PageHeader
+        title={t("title")}
+        subtitle={t("packageDate", { date: new Date(stored.package.generatedAt).toLocaleString(locale) })}
+        actions={
+          <button type="button" onClick={refresh} disabled={working} className={primaryButtonClass}>
+            {working ? t("refreshing") : t("refresh")}
+          </button>
+        }
+      />
+      {message && <p role="status" className="mb-4 rounded-xl border border-brand-green bg-green-50 px-4 py-3 text-sm font-bold text-green-900">{message}</p>}
+      {stale && <p className="mb-4 rounded-xl border border-brand-cyan bg-cyan-50 px-4 py-3 text-sm text-brand-navy">{t("stale")}</p>}
+      <h2 className="mb-3 text-2xl uppercase">{t("newPermits")}</h2>
+      <nav aria-label={t("newPermits")} className="grid gap-4 sm:grid-cols-2">
+        {newLinks.map((link) => (
+          <ModuleCard
+            key={link.slug}
+            plain
+            title={p(`types.${link.slug}.name`)}
+            description={p(`types.${link.slug}.description`)}
+            href={link.href}
+            icon={<ModuleIcon slug={link.slug === "analisis-seguridad-jsa" ? "jsa" : "permisos-trabajo"} />}
+          />
+        ))}
+        <ModuleCard plain title={nav("inbox")} description={t("pendingCount", { count: pendingCount })} href="/sin-conexion/bandeja" icon={<ModuleIcon slug="pendientes-firma" />} badge={pendingCount} badgeLabel={t("pendingBadge")} />
+      </nav>
       {usage && (
-        <p className="text-sm text-neutral-dark">
+        <p className="mt-6 text-sm text-neutral-dark">
           {t("storage", { used: Math.round(usage.usedBytes / megabyte), quota: Math.round(usage.quotaBytes / megabyte) })}
           {usage.ratio > 0.8 && <span className="ml-2 font-bold text-brand-navy">{t("storageHigh")}</span>}
         </p>
       )}
-      <nav aria-label={t("newPermits")} className="flex flex-wrap gap-2">
-        {newLinks.map((link) => (
-          <a key={link.slug} href={link.href} className="rounded-lg border border-brand-navy px-4 py-2 text-sm font-bold text-brand-navy hover:bg-brand-navy hover:text-white">
-            {p(`types.${link.slug}.name`)}
-          </a>
-        ))}
-      </nav>
-      <p className="font-bold text-brand-navy">{t("pendingCount", { count: pendingCount })}</p>
-      <button type="button" onClick={refresh} disabled={working} className={primaryButtonClass}>
-        {working ? t("refreshing") : t("refresh")}
-      </button>
-      {message && <p role="status" className="text-brand-green">{message}</p>}
-    </div>
+    </>
   );
 }
