@@ -95,6 +95,7 @@ export const administracionEs = {
       "organizacion:administrar": "Administrar departamentos, empleados y cargos de área",
       "roles:administrar": "Asignar y revocar roles y permisos",
       "auditoria:ver": "Consultar eventos de auditoría",
+      "sin_conexion:usar": "Trabajar sin conexión: preparar el dispositivo, capturar y sincronizar permisos",
     },
     form: {
       processing: "Procesando…",
@@ -490,6 +491,7 @@ export const administracionEn: typeof administracionEs = {
       "organizacion:administrar": "Manage departments, employees and area posts",
       "roles:administrar": "Assign and revoke roles and permissions",
       "auditoria:ver": "View audit events",
+      "sin_conexion:usar": "Work offline: prepare the device, capture and sync permits",
     },
     form: {
       processing: "Processing…",

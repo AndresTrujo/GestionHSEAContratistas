@@ -58,6 +58,11 @@ import type {
   Subdepartment,
 } from "@/domain/organizacion";
 import type { PermitStatus, SignerRole } from "@/domain/permisos";
+import type {
+  OfflineDevice,
+  OfflineEventRecord,
+  OfflinePackageRecord,
+} from "@/domain/sin_conexion";
 import type { AuditEvent } from "@/domain/auditoria";
 import type { ServerLogEntry, ServerLogLevel } from "@/domain/registro_servidor";
 import type { WorkPermit } from "@/domain/permisos";
@@ -122,7 +127,35 @@ export interface WorkPermitRepository {
     updatedSince: string;
   }): Promise<WorkPermit[]>;
   get_by_id(id: string): Promise<WorkPermit | null>;
+  /** Permiso capturado sin conexión con ese UUID del dispositivo (idempotencia de la subida). */
+  find_by_client_id(clientId: string): Promise<WorkPermit | null>;
   save(permit: WorkPermit): Promise<WorkPermit>;
+}
+
+/** Dispositivos preparados para trabajar sin conexión. Se revocan; no vencen. */
+export interface OfflineDeviceRepository {
+  get(deviceId: string): Promise<OfflineDevice | null>;
+  list_by_employee(employeeNumber: string): Promise<OfflineDevice[]>;
+  list_all(): Promise<OfflineDevice[]>;
+  /** Alta del dispositivo; si ya existe del mismo empleado, solo actualiza la plataforma y la última actualización. */
+  register(input: { deviceId: string; employeeNumber: string; platform: string }): Promise<OfflineDevice>;
+  /** Marca la descarga más reciente del paquete de referencia. */
+  touch(deviceId: string): Promise<void>;
+  /** Revoca el dispositivo: las capturas posteriores a `revokedAt` se rechazan. Devuelve null si no existe. */
+  revoke(deviceId: string, revokedBy: string): Promise<OfflineDevice | null>;
+}
+
+/** Bitácora append-only de entregas del paquete de referencia. */
+export interface OfflinePackageRepository {
+  append(record: OfflinePackageRecord): Promise<void>;
+  list_by_device(deviceId: string): Promise<OfflinePackageRecord[]>;
+}
+
+/** Bitácora append-only de eventos recibidos de los dispositivos; da idempotencia por evento. */
+export interface OfflineEventRepository {
+  find_by_client_event_id(clientEventId: string): Promise<OfflineEventRecord | null>;
+  append(record: OfflineEventRecord): Promise<OfflineEventRecord>;
+  list_by_permit_client_id(permitClientId: string): Promise<OfflineEventRecord[]>;
 }
 
 /**
@@ -482,4 +515,7 @@ export interface DataRepositories {
   participants: PermitParticipantRepository;
   privacyConsents: PrivacyConsentRepository;
   notifications: NotificationRepository;
+  offlineDevices: OfflineDeviceRepository;
+  offlinePackages: OfflinePackageRepository;
+  offlineEvents: OfflineEventRepository;
 }
