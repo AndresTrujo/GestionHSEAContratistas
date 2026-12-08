@@ -29,6 +29,11 @@ interface PermitRow {
   // Columnas JSON (nvarchar(max)): llegan como texto.
   campos: PermitFields | string;
   firmas_formato: unknown;
+  // Captura sin conexión.
+  id_cliente?: string | null;
+  origen?: string | null;
+  capturado_en?: Date | null;
+  dispositivo_id?: string | null;
   creado_en: Date;
   creado_por: string;
   actualizado_en: Date;
@@ -75,7 +80,27 @@ function parse_signatures(value: unknown): PermitSignature[] {
   return result;
 }
 
+/** Claves reservadas de `campos` con los datos de captura que no tienen columna propia. */
+const offlineProvisionalFolioKey = "offlineProvisionalFolio";
+const offlineDataVersionKey = "offlineDataVersion";
+
+function map_offline(row: PermitRow, fields: PermitFields): WorkPermit["offline"] {
+  if (row.origen !== "offline" || !row.id_cliente || !row.capturado_en) return undefined;
+  const provisionalFolio = fields[offlineProvisionalFolioKey];
+  const dataVersion = fields[offlineDataVersionKey];
+  return {
+    clientId: row.id_cliente.toLowerCase(),
+    deviceId: row.dispositivo_id ?? "",
+    capturedAt: row.capturado_en.toISOString(),
+    syncedAt: row.creado_en.toISOString(),
+    provisionalFolio: typeof provisionalFolio === "string" ? provisionalFolio : null,
+    dataVersion: typeof dataVersion === "string" ? dataVersion : null,
+  };
+}
+
 function map_permit(row: PermitRow): WorkPermit {
+  const fields = (parse_json_column(row.campos) ?? {}) as PermitFields;
+  const offline = map_offline(row, fields);
   return {
     id: row.id,
     permitTypeSlug: row.tipo_permiso_slug,
@@ -88,7 +113,8 @@ function map_permit(row: PermitRow): WorkPermit {
         ? null
         : { departmentId: row.departamento_id, subdepartmentId: row.subdepartamento_id },
     signatures: parse_signatures(row.firmas_formato),
-    fields: (parse_json_column(row.campos) ?? {}) as PermitFields,
+    fields,
+    ...(offline ? { offline } : {}),
     createdAt: row.creado_en.toISOString(),
     createdBy: row.creado_por,
     updatedAt: row.actualizado_en.toISOString(),
@@ -158,6 +184,7 @@ async function list_permits(condition: string, params: unknown[]): Promise<WorkP
     `SELECT p.id, p.tipo_permiso_slug, p.anio, p.consecutivo, p.folio, p.estatus,
             p.solicitante_no_empleado, p.solicitante_usuario_proveedor_id, p.proveedor_id,
             p.departamento_id, p.subdepartamento_id, p.campos,
+            p.id_cliente, p.origen, p.capturado_en, p.dispositivo_id,
             COALESCE((SELECT '[' + STRING_AGG(CAST(JSON_MODIFY(f.value, '$.image', NULL) AS nvarchar(max)), ',')
                                    WITHIN GROUP (ORDER BY CAST(f.[key] AS int)) + ']'
                         FROM OPENJSON(p.firmas_formato) AS f),
@@ -171,6 +198,15 @@ async function list_permits(condition: string, params: unknown[]): Promise<WorkP
     const permit = map_permit(row);
     return { ...permit, signatures: merge_signatures(permit.signatures, roleSignatures.get(row.id) ?? []) };
   });
+}
+
+async function get_permit_by_id(id: string): Promise<WorkPermit | null> {
+  const { rows } = await get_db().query<PermitRow>(`SELECT * FROM permisos_trabajo WHERE id = $1`, [id]);
+  const row = rows[0];
+  if (!row) return null;
+  const permit = map_permit(row);
+  const roleSignatures = await load_role_signatures(get_db(), [row.id], true);
+  return { ...permit, signatures: merge_signatures(permit.signatures, roleSignatures.get(row.id) ?? []) };
 }
 
 /**
@@ -196,16 +232,14 @@ export function create_permit_repository_azure(): WorkPermitRepository {
         [JSON.stringify(filter.permitTypeSlugs), JSON.stringify(filter.statuses), filter.updatedSince],
       );
     },
-    async get_by_id(id) {
-      const { rows } = await get_db().query<PermitRow>(
-        `SELECT * FROM permisos_trabajo WHERE id = $1`,
-        [id],
+    get_by_id: get_permit_by_id,
+    async find_by_client_id(clientId) {
+      const { rows } = await get_db().query<{ id: string }>(
+        `SELECT id FROM permisos_trabajo WHERE id_cliente = CAST($1 AS uniqueidentifier)`,
+        [clientId],
       );
-      const row = rows[0];
-      if (!row) return null;
-      const permit = map_permit(row);
-      const roleSignatures = await load_role_signatures(get_db(), [row.id], true);
-      return { ...permit, signatures: merge_signatures(permit.signatures, roleSignatures.get(row.id) ?? []) };
+      const id = rows[0]?.id;
+      return id ? get_permit_by_id(id) : null;
     },
     async save(permit) {
       const requesterUserId = permit.requestedByProviderUserId ?? null;
@@ -270,9 +304,11 @@ export function create_permit_repository_azure(): WorkPermitRepository {
                (id, tipo_permiso_slug, anio, consecutivo, folio, estatus,
                 solicitante_tipo, solicitante_no_empleado, solicitante_usuario_proveedor_id, proveedor_id,
                 departamento_id, subdepartamento_id, campos, firmas_formato,
-                creado_en, creado_por, actualizado_en, actualizado_por)
+                creado_en, creado_por, actualizado_en, actualizado_por,
+                id_cliente, origen, capturado_en, dispositivo_id)
              VALUES ($1, $2, $3, $4, $5, $6, $17, $7, $18, $8, $9, $10, $11, $12,
-                     CAST($13 AS datetimeoffset(3)), $14, CAST($15 AS datetimeoffset(3)), $16);
+                     CAST($13 AS datetimeoffset(3)), $14, CAST($15 AS datetimeoffset(3)), $16,
+                     CAST($19 AS uniqueidentifier), $20, CAST($21 AS datetimeoffset(3)), $22);
              SELECT * FROM permisos_trabajo WHERE id = $1;`,
             [
               permit.id,
@@ -285,7 +321,16 @@ export function create_permit_repository_azure(): WorkPermitRepository {
               providerId,
               departmentId,
               subdepartmentId,
-              JSON.stringify({ ...permit.fields, folio }),
+              JSON.stringify({
+                ...permit.fields,
+                folio,
+                ...(permit.offline
+                  ? {
+                      [offlineProvisionalFolioKey]: permit.offline.provisionalFolio,
+                      [offlineDataVersionKey]: permit.offline.dataVersion,
+                    }
+                  : {}),
+              }),
               JSON.stringify(permit.signatures),
               permit.createdAt,
               permit.createdBy,
@@ -293,6 +338,10 @@ export function create_permit_repository_azure(): WorkPermitRepository {
               permit.updatedBy,
               requesterUserId === null ? "EMPLEADO" : "USUARIO_PROVEEDOR",
               requesterUserId,
+              permit.offline?.clientId ?? null,
+              permit.offline ? "offline" : "online",
+              permit.offline?.capturedAt ?? null,
+              permit.offline?.deviceId ?? null,
             ],
           );
           const row = rows[0];

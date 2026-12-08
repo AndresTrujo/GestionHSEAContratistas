@@ -1,5 +1,6 @@
 ﻿import type { AuditMetadata } from "./auditoria";
 import type { PermitArea } from "./organizacion";
+import type { CaptureOrigin, OfflineCaptureInfo } from "./sin_conexion";
 
 export type PermitStatus =
   | "draft"
@@ -47,6 +48,11 @@ export interface PermitSignature {
   signedAt: string; // ISO 8601
   /** Trazo manuscrito como data URL PNG; null si la firma no se dibujó. */
   image: string | null;
+  /** Firma recabada sin conexión: hora del dispositivo. */
+  capturedAt?: string;
+  origin?: CaptureOrigin;
+  /** Quién operó el dispositivo cuando firmó otra persona (p. ej. el FISE por un participante). */
+  capturedBy?: string;
 }
 
 export interface WorkPermit extends AuditMetadata {
@@ -64,4 +70,6 @@ export interface WorkPermit extends AuditMetadata {
   signatures: PermitSignature[];
   /** Campos propios de cada tipo de permiso. */
   fields: Record<string, string | number | boolean | null>;
+  /** Presente cuando el permiso se capturó sin conexión. */
+  offline?: OfflineCaptureInfo;
 }

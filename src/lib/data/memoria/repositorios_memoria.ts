@@ -22,6 +22,13 @@ import {
   type NotificationStore,
 } from "./repos_notificaciones_memoria";
 import { create_organization_repositories } from "./repos_organizacion_memoria";
+import {
+  create_offline_device_repository,
+  create_offline_event_repository,
+  create_offline_package_repository,
+  create_offline_store,
+  type OfflineStore,
+} from "./repos_sin_conexion_memoria";
 import { create_privacy_consent_repository } from "./repos_privacidad_memoria";
 
 /**
@@ -45,6 +52,7 @@ const globalStore = globalThis as typeof globalThis & {
   organizationStore?: OrganizationStore;
   contractorStore?: ContractorStore;
   notificationStore?: NotificationStore;
+  offlineStore?: OfflineStore;
 };
 
 export function create_memory_repositories(): DataRepositories {
@@ -52,6 +60,7 @@ export function create_memory_repositories(): DataRepositories {
   const organizationStore = (globalStore.organizationStore ??= create_organization_store());
   const contractorStore = (globalStore.contractorStore ??= create_contractor_store());
   const notificationStore = (globalStore.notificationStore ??= create_notification_store());
+  const offlineStore = (globalStore.offlineStore ??= create_offline_store());
 
   function upsert<T extends { id: string }>(list: T[], item: T): T {
     const index = list.findIndex((existing) => existing.id === item.id);
@@ -127,6 +136,9 @@ export function create_memory_repositories(): DataRepositories {
     async get_by_id(id) {
       return store.permits.find((permit) => permit.id === id) ?? null;
     },
+    async find_by_client_id(clientId) {
+      return store.permits.find((permit) => permit.offline?.clientId === clientId) ?? null;
+    },
     async save(permit) {
       return upsert(store.permits, permit);
     },
@@ -149,5 +161,16 @@ export function create_memory_repositories(): DataRepositories {
   const privacyConsents = create_privacy_consent_repository(store.privacyAcceptances);
   const notifications = create_notification_repository(notificationStore);
 
-  return { audit, serverLog, permits, privacyConsents, ...organization, ...contractors, notifications };
+  return {
+    audit,
+    serverLog,
+    permits,
+    privacyConsents,
+    ...organization,
+    ...contractors,
+    notifications,
+    offlineDevices: create_offline_device_repository(offlineStore),
+    offlinePackages: create_offline_package_repository(offlineStore),
+    offlineEvents: create_offline_event_repository(offlineStore),
+  };
 }

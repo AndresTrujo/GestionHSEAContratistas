@@ -152,6 +152,11 @@
    "id": 23,
    "linea_mando_id": 9,
    "nombre": "Dirección General TFS"
+  },
+  {
+   "id": 24,
+   "linea_mando_id": 2,
+   "nombre": "Servicio en campo"
   }
  ],
  "subdepartamentos": [

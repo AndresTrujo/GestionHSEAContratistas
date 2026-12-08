@@ -22,6 +22,7 @@ export const permissionDescriptions = {
   "organizacion:administrar": "Administrar departamentos, empleados y cargos de área",
   "roles:administrar": "Asignar y revocar roles y permisos",
   "auditoria:ver": "Consultar eventos de auditoría",
+  "sin_conexion:usar": "Trabajar sin conexión: preparar el dispositivo, capturar y sincronizar permisos",
 } as const;
 
 export type PermissionCode = keyof typeof permissionDescriptions;
@@ -143,7 +144,7 @@ export const defaultRolePermissions: Record<SystemRoleCode, PermissionCode[]> = 
   ],
   GERENTE_AREA: ["permisos:ver_area", "organizacion:ver"],
   CONSULTA: ["permisos:ver_area", "organizacion:ver"],
-  FISE: ["firmar:responsable_tarea", "permisos:crear", "permisos:ver_area"],
+  FISE: ["firmar:responsable_tarea", "permisos:crear", "permisos:ver_area", "sin_conexion:usar"],
 };
 
 /**
