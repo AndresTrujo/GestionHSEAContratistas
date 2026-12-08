@@ -40,7 +40,14 @@ export function OfflineSign() {
   const values = new Map(capture.entries);
   const isJsa = capture.permitTypeSlug === jsaSlug;
   const rows: SignRow[] = [{ key: isJsa ? "executor" : (get_self_approval_role(capture.permitTypeSlug) ?? "executor"), label: isJsa ? t("executor") : t("authorization") }];
-  // Los ejecutantes de los demás permisos firman después, en línea; los participantes del JSA firman aquí (D4).
+  // Participantes del JSA y ejecutantes de los demás permisos firman aquí, en el dispositivo del autor (D4).
+  for (let position = 1; !isJsa && position <= 100; position += 1) {
+    const tfs = values.get(`executorTfs${position}`);
+    const name =
+      values.get(`executor${position}`) ||
+      (tfs ? stored.package.tfsEmployees.find((item) => item.employeeNumber === tfs)?.name : undefined);
+    if (name) rows.push({ key: `executor_participant_${position}`, label: t("executorRow", { position, name }) });
+  }
   for (let position = 1; isJsa && position <= 100; position += 1) {
     const employeeNumber = values.get(`participantEmployee${position}`);
     const staffId = values.get(`participantStaff${position}`);

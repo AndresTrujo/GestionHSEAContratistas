@@ -1,5 +1,5 @@
 import { confinedApprovalSignatures, confinedClosingSignature, confinedSlug, get_confined_executors, is_reading_out_of_limits } from "@/config/espacios_confinados";
-import { get_required_approvals } from "@/config/tipos_permiso";
+import { get_required_approvals, is_permit_author, is_self_approved } from "@/config/tipos_permiso";
 import { heightsApprovalSignatures, heightsMaxExtensionHours, heightsSlug, heightsVerificationCount } from "@/config/trabajos_alturas";
 import { hotWorkApprovalSignatures, hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calientes";
 import type { WorkPermit } from "@/domain/permisos";
@@ -48,9 +48,12 @@ export async function sign_permit_offline(
   const isApprovalKey = approvals.some((item) => item.key === key);
   const match = /^executor_participant_(\d+)$/.exec(key);
   const position = match ? Number(match[1]) : 0;
+  // D4: en un permiso autoautorizado, su autor recaba en su dispositivo la firma de cada ejecutante; en los demás,
+  // el ejecutante debe estar ya dado de alta como participante.
+  const authorCollects = is_self_approved(permit) && actor.actorType === "EMPLEADO" && is_permit_author(permit, actor.actorId);
   const isExecutorKey =
     position > 0 &&
-    Boolean(permit.fields[`executorAddedAt_${position}`]) &&
+    (authorCollects || Boolean(permit.fields[`executorAddedAt_${position}`])) &&
     Boolean(String(permit.fields[`executor${position}`] ?? "").trim()) &&
     !permit.fields[`executorRemovedAt_${position}`];
   const verificationCount = permit.permitTypeSlug === heightsSlug ? heightsVerificationCount : permit.permitTypeSlug === hotWorkSlug ? hotWorkVerificationCount : 0;
