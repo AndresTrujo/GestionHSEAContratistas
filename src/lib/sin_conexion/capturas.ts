@@ -3,10 +3,11 @@ import { fieldServiceRoleCode } from "@/config/permisos";
 import type { EmployeeSession } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_actor_from_session } from "@/lib/permisos/actor";
-import { create_jsa_record } from "@/lib/permisos/jsa_servicio";
+import { create_jsa_record, sign_jsa_record } from "@/lib/permisos/jsa_servicio";
+import type { WorkPermit } from "@/domain/permisos";
 import { check_offline_grant } from "./autorizacion";
-import { entries_to_form_data, is_entries } from "./entradas";
-import { offlineSchemaVersion, type CapturePayload, type CaptureResponse } from "./tipos";
+import { compute_content_hash, entries_to_form_data, is_entries } from "./entradas";
+import { offlineSchemaVersion, type CaptureEventOutcome, type CapturePayload, type CaptureResponse, type CaptureSignEvent } from "./tipos";
 
 /** Diferencia máxima razonable entre el reloj del dispositivo y el del servidor; más allá solo se marca en la auditoría. */
 export const maxClockSkewMs = 24 * 60 * 60 * 1000;
@@ -59,13 +60,7 @@ export async function process_capture(session: EmployeeSession, payload: Capture
   if (previous) {
     // Una captura solo la repite su autor: nadie más puede ver el folio de otra.
     if (previous.requestedByEmployeeNumber !== session.employeeNumber) return { status: "rejected", errorCode: "not_allowed" };
-    return {
-      status: "synced",
-      permitId: previous.id,
-      folio: String(previous.fields.folio ?? ""),
-      syncedAt: previous.offline?.syncedAt ?? previous.createdAt,
-      events: [],
-    };
+    return build_response(previous, await apply_events(previous, session, payload));
   }
 
   const device = await offlineDevices.get(payload.deviceId);
@@ -95,11 +90,83 @@ export async function process_capture(session: EmployeeSession, payload: Capture
   });
   if (!created.ok) return { status: "rejected", errorCode: created.errorCode };
 
+  return build_response(created.permit, await apply_events(created.permit, session, payload));
+}
+
+function build_response(permit: WorkPermit, events: CaptureEventOutcome[]): CaptureResponse {
   return {
-    status: "synced",
-    permitId: created.permit.id,
-    folio: String(created.permit.fields.folio ?? ""),
-    syncedAt: created.permit.offline?.syncedAt ?? created.permit.createdAt,
-    events: [],
+    status: events.some((event) => event.result === "rechazado") ? "synced_with_issues" : "synced",
+    permitId: permit.id,
+    folio: String(permit.fields.folio ?? ""),
+    syncedAt: permit.offline?.syncedAt ?? permit.createdAt,
+    events,
   };
+}
+
+const pngPrefix = "data:image/png;base64,";
+
+function is_sign_event(value: unknown): value is CaptureSignEvent {
+  if (typeof value !== "object" || value === null) return false;
+  const event = value as Record<string, unknown>;
+  return (
+    typeof event.eventId === "string" &&
+    uuidPattern.test(event.eventId) &&
+    event.type === "sign" &&
+    typeof event.key === "string" &&
+    event.key.length > 0 &&
+    event.key.length <= 40 &&
+    typeof event.image === "string" &&
+    event.image.startsWith(pngPrefix) &&
+    typeof event.capturedAt === "string" &&
+    !Number.isNaN(new Date(event.capturedAt).getTime()) &&
+    typeof event.contentHash === "string"
+  );
+}
+
+/**
+ * Aplica las firmas capturadas, en orden de captura. Cada evento es idempotente (`eventId`): uno ya recibido no se
+ * repite. Una firma cuyo contenido cambió respecto de lo que firmó (huella distinta) o que no cumple las reglas
+ * de firma se rechaza sin afectar a las demás; el permiso queda creado y el resultado se reporta.
+ */
+async function apply_events(permit: WorkPermit, session: EmployeeSession, payload: CapturePayload): Promise<CaptureEventOutcome[]> {
+  const { offlineEvents } = get_repositories();
+  const actor = get_actor_from_session(session);
+  const contentHash = await compute_content_hash(payload.entries);
+  const outcomes: CaptureEventOutcome[] = [];
+  const ordered = payload.events.filter(is_sign_event).sort((first, second) => first.capturedAt.localeCompare(second.capturedAt));
+
+  for (const event of ordered) {
+    const recorded = await offlineEvents.find_by_client_event_id(event.eventId);
+    if (recorded) {
+      outcomes.push({ eventId: event.eventId, result: "duplicado", errorCode: recorded.errorCode });
+      continue;
+    }
+
+    let errorCode: string | null = null;
+    if (event.contentHash !== contentHash) {
+      errorCode = "content_mismatch";
+    } else {
+      // Cada firma se revalida con las reglas del servidor (rol, autor, orden, una sola firma por apartado).
+      const signed = await sign_jsa_record(permit.id, event.key, event.image, actor, {
+        capturedAt: new Date(event.capturedAt).toISOString(),
+        capturedBy: session.employeeNumber,
+      });
+      if (!signed.ok) errorCode = signed.target === "detail" ? (signed.errorCode ?? "rejected") : "rejected";
+    }
+
+    await offlineEvents.append({
+      clientEventId: event.eventId,
+      permitId: permit.id,
+      permitClientId: payload.clientId,
+      type: event.type,
+      key: event.key,
+      deviceId: payload.deviceId,
+      capturedAt: new Date(event.capturedAt).toISOString(),
+      appliedAt: new Date().toISOString(),
+      result: errorCode ? "rechazado" : "aplicado",
+      errorCode,
+    });
+    outcomes.push({ eventId: event.eventId, result: errorCode ? "rechazado" : "aplicado", errorCode });
+  }
+  return outcomes;
 }

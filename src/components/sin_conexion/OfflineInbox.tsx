@@ -18,6 +18,7 @@ const knownErrors = [
   "not_allowed",
   "invalid_content",
   "clock_invalid",
+  "content_mismatch",
 ] as const;
 
 function is_known_error(code: string): code is (typeof knownErrors)[number] {
@@ -96,6 +97,12 @@ export function OfflineInbox() {
               <p className="text-sm text-neutral-dark">{t("captured", { date: new Date(capture.capturedAt).toLocaleString(locale) })}</p>
               {capture.lastError && <p className="mt-1 text-sm text-brand-navy">{describe_error(capture.lastError)}</p>}
               {capture.status === "pendiente" && capture.attempts > 0 && <p className="text-sm text-neutral-dark">{t("attempts", { count: capture.attempts })}</p>}
+              {capture.events.length > 0 && <p className="text-sm text-neutral-dark">{t("signaturesCount", { count: capture.events.length })}</p>}
+              {capture.status === "pendiente" && capture.hold && (
+                <a className="mt-2 inline-block font-bold text-brand-navy underline" href={`/sin-conexion/firmar?captura=${encodeURIComponent(capture.clientId)}`}>
+                  {t("continueSigning")}
+                </a>
+              )}
               {capture.status === "rechazado" && (
                 <a className="mt-2 inline-block font-bold text-brand-navy underline" href={`/sin-conexion/jsa/nuevo?editar=${encodeURIComponent(capture.clientId)}`}>
                   {t("editResend")}

@@ -67,7 +67,7 @@ function parse_signatures(value: unknown): PermitSignature[] {
   const result: PermitSignature[] = [];
   for (const item of parsed) {
     if (typeof item !== "object" || item === null) continue;
-    const { key, employeeNumber, employeeName, signedAt, image } = item as Record<string, unknown>;
+    const { key, employeeNumber, employeeName, signedAt, image, capturedAt, origin, capturedBy } = item as Record<string, unknown>;
     if (typeof key !== "string" || typeof employeeNumber !== "string" || typeof signedAt !== "string") continue;
     result.push({
       key,
@@ -75,6 +75,9 @@ function parse_signatures(value: unknown): PermitSignature[] {
       employeeName: typeof employeeName === "string" ? employeeName : undefined,
       signedAt,
       image: typeof image === "string" ? image : null,
+      ...(typeof capturedAt === "string" ? { capturedAt } : {}),
+      ...(origin === "offline" ? { origin: "offline" as const } : {}),
+      ...(typeof capturedBy === "string" ? { capturedBy } : {}),
     });
   }
   return result;

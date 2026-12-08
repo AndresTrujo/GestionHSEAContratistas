@@ -284,6 +284,18 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
 
       <div className="mb-6">
         <SectionCard title={t("jsa.detail.approvalsTitle")}>
+          {permit.offline && (
+            <p className="mb-3 rounded-lg border border-neutral-light bg-white px-3 py-2 text-sm text-brand-navy">
+              <span className="mr-2 rounded-full bg-brand-navy px-2 py-0.5 text-xs font-bold text-white">{t("offline.detail.badge")}</span>
+              {t("offline.detail.legend", {
+                captured: format_date_time(permit.offline.capturedAt, locale),
+                employee: permit.requestedByEmployeeNumber,
+                synced: permit.offline.syncedAt ? format_date_time(permit.offline.syncedAt, locale) : "—",
+                folio: permit.offline.provisionalFolio ?? "—",
+              })}
+              {permit.fields.certificationChangedAfterCapture === true && <span className="mt-1 block">{t("offline.detail.certificationChanged")}</span>}
+            </p>
+          )}
           {isSelfApproved && (
             <p className="mb-3 rounded-lg border border-brand-cyan bg-cyan-50/50 px-3 py-2 text-sm text-brand-navy">
               {t.rich("jsa.detail.selfApprovalNotice", { strong: (chunks) => <strong>{chunks}</strong> })}

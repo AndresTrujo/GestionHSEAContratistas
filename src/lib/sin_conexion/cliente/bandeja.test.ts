@@ -2,8 +2,10 @@ import "fake-indexeddb/auto";
 import { describe, expect, it } from "vitest";
 import { get_offline_store } from "./base_local";
 import {
+  add_sign_event,
   apply_sync_outcome,
   create_capture,
+  release_capture,
   get_purgeable,
   get_upload_queue,
   make_provisional_folio,
@@ -78,6 +80,18 @@ describe("máquina de estados de la bandeja", () => {
     const oldSynced = { ...first, status: "sincronizado" as const, result: { permitId: "p", folio: "F", syncedAt: "2026-10-01T00:00:00.000Z", events: [] } };
     const recentSynced = { ...second, status: "sincronizado" as const, result: { permitId: "p", folio: "F", syncedAt: "2026-12-15T00:00:00.000Z", events: [] } };
     expect(get_purgeable([oldSynced, recentSynced, third], now).map((item) => item.clientId)).toEqual(["a"]);
+  });
+});
+
+describe("firmas de una captura", () => {
+  it("no sube mientras se firma, reemplaza la firma del mismo apartado y no firma lo ya subido", () => {
+    const held = { ...make_capture("c1", "100", "2026-12-01T00:00:00.000Z"), hold: true };
+    expect(get_upload_queue([held])).toEqual([]);
+    const event = { eventId: "e1", type: "sign" as const, key: "executor", image: "data:image/png;base64,AA", capturedAt: now, contentHash: "h" };
+    const signed = add_sign_event(add_sign_event(held, event), { ...event, eventId: "e2" });
+    expect(signed.events.map((item) => item.eventId)).toEqual(["e2"]);
+    expect(get_upload_queue([release_capture(signed)])).toHaveLength(1);
+    expect(() => add_sign_event({ ...held, status: "sincronizado" }, event)).toThrow();
   });
 });
 

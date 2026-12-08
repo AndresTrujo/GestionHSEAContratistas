@@ -1,5 +1,5 @@
 import type { CaptureEntry } from "../entradas";
-import type { CaptureEvent, CaptureEventOutcome, CaptureResponse } from "../tipos";
+import type { CaptureEvent, CaptureEventOutcome, CaptureResponse, CaptureSignEvent } from "../tipos";
 import { offlineSchemaVersion } from "../tipos";
 
 /**
@@ -33,6 +33,8 @@ export interface OfflineCapture {
   entries: CaptureEntry[];
   events: CaptureEvent[];
   offlineGrant: string;
+  /** En captura de firmas: no se sube hasta pulsar "Terminar y subir". */
+  hold?: boolean;
   status: CaptureStatus;
   attempts: number;
   lastAttemptAt: string | null;
@@ -104,13 +106,13 @@ export function apply_sync_outcome(capture: OfflineCapture, outcome: SyncOutcome
 /** Corrige una captura rechazada: se reemplaza su contenido y vuelve a la cola. Las demás no se pueden editar. */
 export function resubmit_rejected(capture: OfflineCapture, entries: CaptureEntry[]): OfflineCapture {
   if (capture.status !== "rechazado") throw new Error("Solo se puede corregir una captura rechazada");
-  return { ...capture, entries, events: [], status: "pendiente", lastError: null, result: null };
+  return { ...capture, entries, events: [], hold: true, status: "pendiente", lastError: null, result: null };
 }
 
 /** Las capturas pendientes, en orden de captura. */
 export function get_upload_queue(captures: readonly OfflineCapture[]): OfflineCapture[] {
   return captures
-    .filter((capture) => capture.status === "pendiente" || capture.status === "enviando")
+    .filter((capture) => !capture.hold && (capture.status === "pendiente" || capture.status === "enviando"))
     .sort((first, second) => first.capturedAt.localeCompare(second.capturedAt));
 }
 
@@ -125,4 +127,16 @@ export function get_purgeable(captures: readonly OfflineCapture[], nowIso: strin
       capture.result !== null &&
       new Date(capture.result.syncedAt).getTime() < limit,
   );
+}
+
+/** Agrega (o reemplaza, por apartado) la firma capturada; solo mientras la captura no se haya subido. */
+export function add_sign_event(capture: OfflineCapture, event: CaptureSignEvent): OfflineCapture {
+  if (capture.status !== "pendiente") throw new Error("Solo se firma una captura que aún no se sube");
+  const events = [...capture.events.filter((item) => item.key !== event.key), event];
+  return { ...capture, events };
+}
+
+/** Termina la captura de firmas: la captura entra a la cola de subida. */
+export function release_capture(capture: OfflineCapture): OfflineCapture {
+  return { ...capture, hold: false };
 }
