@@ -12,10 +12,14 @@ interface OfflineSignaturePadProps {
   disabled?: boolean;
   /** Recibe el trazo como data URL PNG; si lanza, el modal sigue abierto. */
   on_confirm: (image: string) => Promise<void>;
+  /** Botón a todo el ancho del recuadro, como en línea. */
+  fullWidth?: boolean;
+  /** `secondary`: botón discreto (volver a firmar). */
+  variant?: "primary" | "secondary";
 }
 
 /** Botón "Firmar" con un lienzo que no depende del servidor: entrega la imagen a quien lo usa. */
-export function OfflineSignaturePad({ label, buttonLabel, disabled = false, on_confirm }: OfflineSignaturePadProps) {
+export function OfflineSignaturePad({ label, buttonLabel, disabled = false, on_confirm, fullWidth = false, variant = "primary" }: OfflineSignaturePadProps) {
   const t = useTranslations("signature");
   const dialogRef = useRef<HTMLDialogElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -90,7 +94,9 @@ export function OfflineSignaturePad({ label, buttonLabel, disabled = false, on_c
         type="button"
         onClick={open_modal}
         disabled={disabled}
-        className="inline-flex min-h-11 items-center justify-center rounded-lg bg-brand-navy px-4 text-sm font-bold text-white transition hover:bg-brand-navy-alt disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10"
+        className={`inline-flex min-h-11 items-center justify-center rounded-lg px-4 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-10 ${fullWidth ? "w-full" : ""} ${
+          variant === "secondary" ? "border border-neutral-dark/40 bg-white text-brand-navy hover:bg-neutral-light/30" : "bg-brand-navy text-white hover:bg-brand-navy-alt"
+        }`}
       >
         {buttonLabel}
       </button>

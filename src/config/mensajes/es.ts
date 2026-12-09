@@ -15,6 +15,7 @@ export const es = {
     switchTo: "Cambiar el idioma a {language}",
   },
   common: {
+    pullToRefresh: { pull: "Jala para actualizar", release: "Suelta para actualizar", refreshing: "Actualizando…" },
     /** Nombre corto de la app instalada (pantalla de inicio del teléfono). */
     appName: "Permisos de Trabajo",
     /** Nombre de la plataforma (login y encabezado); `<accent>` va en el color de acento. */
