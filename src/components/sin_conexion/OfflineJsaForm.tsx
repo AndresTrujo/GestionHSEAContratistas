@@ -6,6 +6,8 @@ import { primaryButtonClass } from "@/components/administracion/estilos";
 import { AreaSelector } from "@/components/permisos/AreaSelector";
 import { FormAlert } from "@/components/permisos/FormAlert";
 import { JsaAnalysis } from "@/components/permisos/JsaAnalysis";
+import { JsaSubmitButton } from "@/components/permisos/JsaForm";
+import { JsaRiskGate } from "@/components/permisos/JsaRiskGate";
 import { JsaChecklistsSection, JsaLegend, JsaPermitQuestions } from "@/components/permisos/JsaSecciones";
 import { ParticipantFields } from "@/components/permisos/ParticipantFields";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -56,7 +58,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
 
   const initial = useMemo(() => {
     if (!initialEntries) return null;
-    const parsed = parse_jsa_content(entries_to_form_data(initialEntries));
+    const parsed = parse_jsa_content(entries_to_form_data(initialEntries), { allowUnmitigated: true });
     if (!parsed.ok) return null;
     const permit: WorkPermit = {
       id: "borrador",
@@ -113,8 +115,9 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
     try {
       const entries = entries_from_form_data(new FormData(event.currentTarget));
       const formData = entries_to_form_data(entries);
-      if (!parse_jsa_content(formData).ok) {
-        set_error(o("errorIncomplete"));
+      const content = parse_jsa_content(formData);
+      if (!content.ok) {
+        set_error(content.errorCode === "unmitigatedRisk" ? t("residual.errorUnmitigated") : o("errorIncomplete"));
         return;
       }
       const hasParticipant = entries.some(([name, value]) => (/^participant(Staff|Employee)\d+$/.test(name) || /^participant\d+Name$/.test(name)) && value.trim() !== "");
@@ -144,41 +147,43 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
       <PageHeader title={o("title")} subtitle={o("subtitle")} />
       {error && <FormAlert>{error}</FormAlert>}
       <form onSubmit={handle_submit} className="space-y-6" aria-busy={saving}>
-        <SectionCard step={1} title={t("form.generalTitle")} description={t("form.generalDescription")}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <AreaSelector
-              departments={offlinePackage.areas.departments}
-              subdepartments={offlinePackage.areas.subdepartments}
-              initialDepartmentId={initialArea}
-              initialSubdepartmentId={initialSubdepartment}
-            />
-            <PermitField label={t("form.jobName")} name="jobName" defaultValue={String(initial?.fields.jobName ?? "")} />
-            <PermitField label={t("form.location")} name="location" defaultValue={String(initial?.fields.location ?? "")} />
-            <div>
-              <label htmlFor="campo-company" className={labelClass}>{p("requesterUnit.department")}</label>
-              <select id="campo-company" name="company" required defaultValue={initialUnit} className={inputClass}>
-                {(unit.options.includes(initialUnit) ? unit.options : [...unit.options, initialUnit]).map((option) => (
-                  <option key={option} value={option}>{option}</option>
-                ))}
-              </select>
+        <JsaRiskGate>
+          <SectionCard step={1} title={t("form.generalTitle")} description={t("form.generalDescription")}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <AreaSelector
+                departments={offlinePackage.areas.departments}
+                subdepartments={offlinePackage.areas.subdepartments}
+                initialDepartmentId={initialArea}
+                initialSubdepartmentId={initialSubdepartment}
+              />
+              <PermitField label={t("form.jobName")} name="jobName" defaultValue={String(initial?.fields.jobName ?? "")} />
+              <PermitField label={t("form.location")} name="location" defaultValue={String(initial?.fields.location ?? "")} />
+              <div>
+                <label htmlFor="campo-company" className={labelClass}>{p("requesterUnit.department")}</label>
+                <select id="campo-company" name="company" required defaultValue={initialUnit} className={inputClass}>
+                  {(unit.options.includes(initialUnit) ? unit.options : [...unit.options, initialUnit]).map((option) => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              </div>
+              <PermitField label={t("form.date")} name="date" type="date" defaultValue={String(initial?.fields.date ?? day)} />
+              <PermitField label={t("form.time")} name="time" type="time" defaultValue={String(initial?.fields.time ?? time)} />
             </div>
-            <PermitField label={t("form.date")} name="date" type="date" defaultValue={String(initial?.fields.date ?? day)} />
-            <PermitField label={t("form.time")} name="time" type="time" defaultValue={String(initial?.fields.time ?? time)} />
-          </div>
-        </SectionCard>
+          </SectionCard>
 
-        <JsaPermitQuestions editingPermit={initial} />
-        <JsaAnalysis legend={<JsaLegend />} initialPermit={initial} stepHazardNumbers={offlineStepHazardNumbers} />
-        <JsaChecklistsSection editingPermit={initial} />
+          <JsaPermitQuestions editingPermit={initial} />
+          <JsaAnalysis legend={<JsaLegend />} initialPermit={initial} stepHazardNumbers={offlineStepHazardNumbers} />
+          <JsaChecklistsSection editingPermit={initial} />
 
-        <SectionCard step={6} title={t("form.participantsTitle")} description={t("form.participantsDescription")}>
-          {initial && <p className="mb-3 text-sm font-bold text-brand-navy">{o("participantsEditHint")}</p>}
-          <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} allowManual />
-        </SectionCard>
+          <SectionCard step={6} title={t("form.participantsTitle")} description={t("form.participantsDescription")}>
+            {initial && <p className="mb-3 text-sm font-bold text-brand-navy">{o("participantsEditHint")}</p>}
+            <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} allowManual />
+          </SectionCard>
 
-        <button type="submit" disabled={saving} className={`${primaryButtonClass} px-8`}>
-          {saving ? o("saving") : o("save")}
-        </button>
+          <JsaSubmitButton disabled={saving} className={`${primaryButtonClass} px-8`}>
+            {saving ? o("saving") : o("save")}
+          </JsaSubmitButton>
+        </JsaRiskGate>
       </form>
 
       <dialog

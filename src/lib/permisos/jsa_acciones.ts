@@ -50,10 +50,12 @@ export async function update_jsa(formData: FormData): Promise<void> {
   const failure = `${basePath}/nuevo?editar=${permit.id}&error=incomplete`;
 
   const content = parse_jsa_content(formData);
-  if (!content.ok) redirect(failure);
+  if (!content.ok) redirect(`${basePath}/nuevo?editar=${permit.id}&error=${content.errorCode}`);
   const submittedCompany = read_form_text(formData, "company");
+  // El riesgo residual se vuelve a capturar con los pasos: el anterior no se arrastra a pasos que ya no lo requieren.
+  const previousFields = Object.fromEntries(Object.entries(permit.fields).filter(([key]) => !/^step\d+Residual/.test(key)));
   const fields: WorkPermit["fields"] = {
-    ...permit.fields,
+    ...previousFields,
     ...content.fields,
     // La compañía ya guardada se conserva aunque hoy no esté entre las opciones de quien edita.
     company: submittedCompany === String(permit.fields.company ?? "")

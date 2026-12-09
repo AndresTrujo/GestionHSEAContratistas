@@ -1,10 +1,19 @@
 "use client";
 
-import { memo, useState } from "react";
+import { memo, useContext, useEffect, useState } from "react";
 import { useTranslations } from "use-intl";
 import { inputClass, labelClass } from "@/components/administracion/estilos";
-import { get_level_class, get_risk_level, jsaScale } from "@/config/jsa";
+import {
+  get_level_class,
+  get_risk_level,
+  get_step_residual_field,
+  jsaRiskCountermeasures,
+  jsaScale,
+  requires_residual_risk,
+  type JsaStepResidual,
+} from "@/config/jsa";
 import { HazardMultiSelect } from "./HazardMultiSelect";
+import { get_jsa_step_anchor, JsaRiskReporterContext } from "./JsaRiskGate";
 
 /** Sin fondo ni color de texto: los define el nivel elegido (evita conflictos entre bg-* y text-*). */
 const selectBaseClass =
@@ -51,7 +60,11 @@ function ScaleSelect({
   );
 }
 
-/** Fila de un paso del JSA: calcula R = P × S y pinta el contenedor con el color del riesgo. */
+/**
+ * Fila de un paso del JSA: calcula R = P × S y pinta el contenedor con el color del riesgo. Si R ≥ 12 (riesgo
+ * inaceptable) pide el riesgo residual: contramedidas aplicadas y P × S recalculados, que deben quedar por debajo
+ * de 12; mientras no, avisa a JsaRiskGate para que no se pueda enviar el JSA.
+ */
 function JsaStepFieldsBase({
   row,
   hazards,
@@ -64,19 +77,52 @@ function JsaStepFieldsBase({
   hazards: string[];
   on_hazards_change: (row: number, hazards: string[]) => void;
   on_description_change: (row: number, filled: boolean) => void;
-  initialStep?: { description: string; controls: string; probability: number | null; severity: number | null };
+  initialStep?: {
+    description: string;
+    controls: string;
+    probability: number | null;
+    severity: number | null;
+    residual?: JsaStepResidual | null;
+  };
   hazardNumbers?: readonly number[];
 }) {
   const t = useTranslations("jsa");
+  const reporter = useContext(JsaRiskReporterContext);
   const [probability, set_probability] = useState<number | null>(initialStep?.probability ?? null);
   const [severity, set_severity] = useState<number | null>(initialStep?.severity ?? null);
+  const [residualProbability, set_residual_probability] = useState<number | null>(initialStep?.residual?.probability ?? null);
+  const [residualSeverity, set_residual_severity] = useState<number | null>(initialStep?.residual?.severity ?? null);
+  const [measures, set_measures] = useState<string[]>(initialStep?.residual?.measures ?? []);
+  const [notes, set_notes] = useState(initialStep?.residual?.notes ?? "");
 
   const risk = probability && severity ? probability * severity : null;
   const level = risk ? get_risk_level(risk) : null;
+  const needsResidual = risk !== null && requires_residual_risk(risk);
+  const residualRisk = residualProbability && residualSeverity ? residualProbability * residualSeverity : null;
+  const residualLevel = residualRisk ? get_risk_level(residualRisk) : null;
+  const residualStillUnacceptable = residualRisk !== null && requires_residual_risk(residualRisk);
+  const missingMeasure = measures.length === 0 && notes.trim() === "";
+  const blocked = needsResidual && (residualRisk === null || residualStillUnacceptable || missingMeasure);
+  const residualIssue = residualRisk === null
+    ? t("residual.needsScale")
+    : residualStillUnacceptable
+      ? t("residual.stillUnacceptable")
+      : t("residual.needsMeasure");
+
+  useEffect(() => {
+    reporter?.report_step(row, blocked);
+  }, [reporter, row, blocked]);
+  // Un paso que desaparece (p. ej. al cambiar de página) deja de bloquear.
+  useEffect(() => () => reporter?.report_step(row, false), [reporter, row]);
+
+  function toggle_measure(id: string) {
+    set_measures((current) => (current.includes(id) ? current.filter((item) => item !== id) : [...current, id]));
+  }
 
   return (
     <fieldset
-      className={`rounded-xl border p-4 transition-colors ${
+      id={get_jsa_step_anchor(row)}
+      className={`scroll-mt-24 rounded-xl border p-4 transition-colors ${
         level ? `border-transparent ${level.className}` : "border-neutral-light bg-white"
       }`}
     >
@@ -132,6 +178,71 @@ function JsaStepFieldsBase({
           </div>
         </div>
       </div>
+
+      {needsResidual && (
+        <div className="mt-3 rounded-lg bg-white p-3 text-brand-navy">
+          <p className="text-sm font-bold uppercase">{t("residual.sectionTitle")}</p>
+          <p className="mb-3 text-xs">{t("residual.sectionHint")}</p>
+          <div className="grid gap-3 lg:grid-cols-[2fr_2fr_11rem]">
+            <fieldset>
+              <legend className={labelClass}>{t("residual.measuresLegend")}</legend>
+              {jsaRiskCountermeasures.map((item) => (
+                <label key={item.id} className="flex min-h-11 items-start gap-2 py-1 text-sm sm:min-h-9">
+                  <input
+                    type="checkbox"
+                    name={get_step_residual_field(row, "Measures")}
+                    value={item.id}
+                    checked={measures.includes(item.id)}
+                    onChange={() => toggle_measure(item.id)}
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                  />
+                  <span>{t(`residual.countermeasures.${item.id}`)}</span>
+                </label>
+              ))}
+            </fieldset>
+            <div>
+              <label htmlFor={get_step_residual_field(row, "Notes")} className={labelClass}>
+                {t("residual.notes")}
+              </label>
+              <textarea
+                id={get_step_residual_field(row, "Notes")}
+                name={get_step_residual_field(row, "Notes")}
+                rows={3}
+                value={notes}
+                onChange={(event) => set_notes(event.target.value)}
+                className={inputClass}
+              />
+            </div>
+            <div>
+              <p
+                aria-live="polite"
+                className={`mb-2 rounded px-2 py-1 text-center text-xs font-bold ${residualLevel ? residualLevel.className : "bg-neutral-light/40 text-brand-navy"}`}
+              >
+                {residualRisk && residualLevel
+                  ? t("residual.residualValue", { risk: residualRisk, level: t(`riskLevels.${residualLevel.key}.label`) })
+                  : t("residual.residualEmpty")}
+              </p>
+              <div className="grid grid-cols-2 gap-2">
+                <ScaleSelect
+                  name={get_step_residual_field(row, "P")}
+                  label="P"
+                  srLabel={t("residual.probabilitySr")}
+                  value={residualProbability}
+                  on_change={set_residual_probability}
+                />
+                <ScaleSelect
+                  name={get_step_residual_field(row, "S")}
+                  label="S"
+                  srLabel={t("residual.severitySr")}
+                  value={residualSeverity}
+                  on_change={set_residual_severity}
+                />
+              </div>
+            </div>
+          </div>
+          {blocked && <p role="status" className="mt-2 text-xs font-bold text-red-800">{residualIssue}</p>}
+        </div>
+      )}
     </fieldset>
   );
 }

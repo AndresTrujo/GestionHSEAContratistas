@@ -13,6 +13,7 @@ import {
 import { useTranslations } from "use-intl";
 import { primaryButtonClass } from "@/components/administracion/estilos";
 import type { CertificationIssue } from "@/lib/permisos/certificaciones_jsa";
+import { JsaRiskGate, JsaRiskStateContext } from "./JsaRiskGate";
 
 interface JsaFormProps {
   create_action: (formData: FormData) => Promise<void>;
@@ -33,11 +34,32 @@ interface JsaSubmitButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonEleme
  * Botón de envío del JSA. Equivale a SubmitButton, pero este formulario se envía con `onSubmit` (no con
  * `action`, porque React 19 limpiaría los campos al terminar una acción), así que `useFormStatus` no lo ve y
  * el estado de ocupado llega por contexto desde JsaForm.
+ * Si algún paso tiene riesgo inaceptable sin mitigar (JsaRiskGate), se ve desactivado y al usarlo (clic o Enter)
+ * abre el aviso de contramedidas en vez de enviar.
  */
-export function JsaSubmitButton({ pendingLabel, children, disabled, ...props }: JsaSubmitButtonProps) {
+export function JsaSubmitButton({ pendingLabel, children, disabled, className, onClick, ...props }: JsaSubmitButtonProps) {
+  const t = useTranslations("jsa.residual");
   const busy = useContext(JsaBusyContext);
+  const riskState = useContext(JsaRiskStateContext);
+  const riskBlocked = (riskState?.blockedSteps.length ?? 0) > 0;
   return (
-    <button {...props} type="submit" disabled={disabled || busy} aria-busy={busy}>
+    <button
+      {...props}
+      type="submit"
+      disabled={disabled || busy}
+      aria-busy={busy}
+      aria-disabled={riskBlocked || undefined}
+      title={riskBlocked ? t("submitBlocked") : props.title}
+      className={`${className ?? ""} ${riskBlocked ? "cursor-not-allowed opacity-50" : ""}`}
+      onClick={(event) => {
+        if (riskBlocked) {
+          event.preventDefault();
+          riskState?.open_risk_modal();
+          return;
+        }
+        onClick?.(event);
+      }}
+    >
       {busy && pendingLabel ? pendingLabel : children}
     </button>
   );
@@ -94,7 +116,7 @@ export function JsaForm({ create_action, check_action, className, children }: Js
     <>
       <JsaBusyContext.Provider value={busy}>
         <form onSubmit={handle_submit} className={className} aria-busy={busy}>
-          {children}
+          <JsaRiskGate>{children}</JsaRiskGate>
         </form>
       </JsaBusyContext.Provider>
 

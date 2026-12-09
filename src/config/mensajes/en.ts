@@ -4,6 +4,7 @@ import { permisosConfinadosStopCelularEn } from "./permisos_confinados_stop_celu
 import { contratistasEn } from "./contratistas";
 import { administracionEn } from "./administracion";
 import { sinConexionEn } from "./sin_conexion";
+import { residualRiskJsaEn } from "./riesgo_residual_jsa";
 
 /** Textos de la interfaz en inglés. Mismas claves que `es.ts` (lo exige el tipo `Messages`). */
 export const en: Messages = {
@@ -507,6 +508,7 @@ export const en: Messages = {
       hazardNumber: "Hazard No.",
       hazardPlaceholder: "Choose one or more",
     },
+    residual: residualRiskJsaEn,
     certModal: {
       title: "Missing certifications",
       body: "The job requires a permit and the following contractor workers do not have the required certifications. Change the participant or ask the contractor to upload and validate their documents. Nothing you entered was lost.",

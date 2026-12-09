@@ -92,6 +92,34 @@ export function get_risk_level(risk: number): {
   };
 }
 
+/**
+ * Un paso con R ≥ este umbral no deja crear el JSA hasta mitigarlo: se eligen contramedidas y se recalcula P × S como
+ * riesgo residual, que debe quedar por debajo del umbral. El riesgo inicial del paso se conserva como evidencia.
+ */
+export const jsaUnacceptableRiskThreshold = 12;
+
+export function requires_residual_risk(risk: number): boolean {
+  return risk >= jsaUnacceptableRiskThreshold;
+}
+
+/**
+ * Contramedidas sugeridas para mitigar un riesgo inaceptable (controles administrativos-manual limitativos). Se guardan
+ * por id; el texto en español es el del PDF y la pantalla lo traduce por id (`jsa.residual.countermeasures`).
+ */
+export const jsaRiskCountermeasures = [
+  { id: "specificPpe", label: "Uso de EPP específico para la actividad (ERA, arnés, otros)" },
+  { id: "mechanicalLifting", label: "Buscar un medio mecánico para izaje" },
+  { id: "replaceTool", label: "Sustituir la herramienta o equipo para la tarea" },
+  { id: "workRhythm", label: "Establecer ritmo de trabajo (ej. 30-15, 45-15, 50-10 minutos de trabajo-descanso)" },
+  { id: "extraPerson", label: "Solicitar apoyo de otra persona" },
+] as const;
+export type JsaCountermeasureId = (typeof jsaRiskCountermeasures)[number]["id"];
+export const jsaRiskCountermeasureIds: string[] = jsaRiskCountermeasures.map((item) => item.id);
+
+export function is_jsa_countermeasure_id(value: string): value is JsaCountermeasureId {
+  return jsaRiskCountermeasureIds.includes(value);
+}
+
 /** Catálogo de peligros y riesgos (reverso del formato); los ids son "peligro.riesgo". */
 const hazardDefinitions: [string, string[]][] = [
   ["Condiciones de clima extremo", ["Exposición a temperaturas extremas"]],
@@ -356,18 +384,37 @@ export function get_jsa_signature_stage(permit: WorkPermit): JsaSignatureStage |
   return pending ? { key: pending.key, label: jsaSignatureStageLabels[pending.key] } : null;
 }
 
-export function get_jsa_steps(permit: WorkPermit) {
-  const steps: {
-    number: number;
-    description: string;
-    hazards: string;
-    controls: string;
-    probability: number;
-    severity: number;
-    risk: number;
-  }[] = [];
+/** Riesgo residual de un paso que tenía riesgo inaceptable: contramedidas elegidas y P × S recalculados. */
+export interface JsaStepResidual {
+  probability: number;
+  severity: number;
+  risk: number;
+  measures: JsaCountermeasureId[];
+  notes: string;
+}
+
+export interface JsaStep {
+  number: number;
+  description: string;
+  hazards: string;
+  controls: string;
+  probability: number;
+  severity: number;
+  risk: number;
+  /** Solo en pasos con riesgo inicial inaceptable (`requires_residual_risk`); los JSA anteriores no lo tienen. */
+  residual: JsaStepResidual | null;
+}
+
+/** Campos del riesgo residual de un paso (`step{n}ResidualP`, …). */
+export function get_step_residual_field(row: number, part: "P" | "S" | "R" | "Measures" | "Notes"): string {
+  return `step${row}Residual${part}`;
+}
+
+export function get_jsa_steps(permit: WorkPermit): JsaStep[] {
+  const steps: JsaStep[] = [];
   const count = Number(permit.fields.stepCount ?? 0);
   for (let number = 1; number <= count; number += 1) {
+    const residualRisk = Number(permit.fields[get_step_residual_field(number, "R")] ?? 0);
     steps.push({
       number,
       description: String(permit.fields[`step${number}Description`] ?? ""),
@@ -376,9 +423,35 @@ export function get_jsa_steps(permit: WorkPermit) {
       probability: Number(permit.fields[`step${number}P`]),
       severity: Number(permit.fields[`step${number}S`]),
       risk: Number(permit.fields[`step${number}R`]),
+      residual: residualRisk > 0
+        ? {
+            probability: Number(permit.fields[get_step_residual_field(number, "P")]),
+            severity: Number(permit.fields[get_step_residual_field(number, "S")]),
+            risk: residualRisk,
+            measures: String(permit.fields[get_step_residual_field(number, "Measures")] ?? "")
+              .split(",")
+              .filter(is_jsa_countermeasure_id),
+            notes: String(permit.fields[get_step_residual_field(number, "Notes")] ?? ""),
+          }
+        : null,
     });
   }
   return steps;
+}
+
+/** Riesgo con el que queda el paso: el residual si se mitigó, si no el inicial. */
+export function get_jsa_step_final_risk(step: JsaStep): number {
+  return step.residual?.risk ?? step.risk;
+}
+
+/** Texto de la columna «Medidas de control» del PDF: agrega el registro del riesgo inaceptable y su riesgo residual. */
+export function get_jsa_step_controls_text(step: JsaStep): string {
+  if (!step.residual) return step.controls;
+  const measures = step.residual.measures
+    .map((id) => jsaRiskCountermeasures.find((item) => item.id === id)?.label ?? id)
+    .join("; ");
+  const notes = step.residual.notes ? ` ${step.residual.notes}` : "";
+  return `${step.controls} | Riesgo inicial ${step.risk} (inaceptable). Contramedidas: ${measures}.${notes} Riesgo residual: ${step.residual.risk} (P${step.residual.probability} x S${step.residual.severity}).`;
 }
 
 export function get_jsa_selected_risk_ids(permit: WorkPermit): string[] {

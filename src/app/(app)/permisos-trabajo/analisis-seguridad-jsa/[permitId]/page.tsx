@@ -12,6 +12,7 @@ import {
   get_level_class,
   get_jsa_participants,
   get_jsa_selected_risk_ids,
+  get_jsa_step_final_risk,
   get_jsa_steps,
   get_participant_key,
   get_risk_level,
@@ -25,6 +26,7 @@ import {
 } from "@/config/jsa";
 import { es } from "@/config/mensajes/es";
 import { get_hazard_name, get_risk_text } from "@/config/mensajes/peligros_jsa";
+import { JsaResidualRiskCell, JsaUnacceptableRiskNotice } from "@/components/permisos/JsaRiskRecord";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 import { is_message_key } from "@/lib/idioma/textos_permiso";
 import { find_permit_type } from "@/config/tipos_permiso";
@@ -59,6 +61,9 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
   const selectedEnvironmental = String(permit.fields.environmental ?? "").split(",");
   const maxRisk = Math.max(...steps.map((step) => step.risk));
   const maxLevel = get_risk_level(maxRisk);
+  // Riesgo con el que queda el JSA: los pasos mitigados cuentan con su riesgo residual.
+  const maxFinalRisk = Math.max(...steps.map(get_jsa_step_final_risk));
+  const hasResidual = steps.some((step) => step.residual);
   const requiresPermit = jsaPermitQuestions.some(
     (question) => permit.fields[question.field] === "yes",
   );
@@ -118,11 +123,12 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
           </a>
         </p>
         {errorMessage && <FormAlert>{errorMessage}</FormAlert>}
-        {maxRisk > 12 && (
+        {maxFinalRisk > 12 && (
           <p role="alert" className="mb-5 rounded-xl border border-red-800 bg-red-600 px-4 py-3 text-sm font-bold text-white">
             {t(`jsa.riskLevels.${maxLevel.key}.description`)}
           </p>
         )}
+        <JsaUnacceptableRiskNotice steps={steps} />
       </PermitDetailHeader>
 
       <DetailCard
@@ -163,6 +169,7 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
                   <th scope="col" className={thClass}>{t("jsa.detail.tableProbability")}</th>
                   <th scope="col" className={thClass}>{t("jsa.detail.tableSeverity")}</th>
                   <th scope="col" className={thClass}>{t("jsa.detail.tableRisk")}</th>
+                  {hasResidual && <th scope="col" className={thClass}>{t("jsa.residual.tableResidual")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -193,6 +200,11 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
                           {step.risk} · {levelLabel}
                         </span>
                       </td>
+                      {hasResidual && (
+                        <td className={tdClass}>
+                          <JsaResidualRiskCell step={step} />
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
