@@ -9,8 +9,8 @@ import { hotWorkSlug, hotWorkVerificationCount } from "@/config/trabajos_calient
 import { SectionCard } from "@/components/permisos/SectionCard";
 import { FormAlert } from "@/components/permisos/FormAlert";
 import { PageHeader } from "@/components/ui/PageHeader";
-import { StatusBadge } from "@/components/ui/StatusBadge";
 import { OfflineOwnerContext } from "./OfflineShell";
+import { OfflineSignatureBox } from "./OfflineSignatureBox";
 import { OfflineSignaturePad } from "./OfflineSignaturePad";
 import { compute_content_hash } from "@/lib/sin_conexion/entradas";
 import { get_offline_store } from "@/lib/sin_conexion/cliente/base_local";
@@ -88,6 +88,20 @@ export function OfflineOperate() {
       ...(extension ? { extension } : {}),
     }));
 
+  // Igual que en línea: un recuadro por firma con su estado, la imagen, quién firmó y cuándo.
+  const render_signature_box = (key: string, label: string) => {
+    const event = [...capture.events].reverse().find((item) => item.type === "sign" && item.key === key);
+    return (
+      <OfflineSignatureBox
+        key={key}
+        label={label}
+        signature={event?.type === "sign" ? { image: event.image, signerName: stored.package.actor.name, signedAt: event.capturedAt } : null}
+        resignLabel={t("resign")}
+        on_confirm={(image) => sign(key, image)}
+      />
+    );
+  };
+
   const save_reading = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const form = event.currentTarget;
@@ -130,17 +144,11 @@ export function OfflineOperate() {
 
       {verificationCount > 0 && (
         <SectionCard title={t("verifications")}>
-<div className="space-y-3">
-          <ul className="divide-y divide-neutral-light/60">
-            {Array.from({ length: verificationCount }, (_, index) => index + 1).map((position) => (
-              <li key={position} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                <span className="font-bold text-brand-navy">{t("verification", { position })}</span>
-                {signedKeys.has(`verification_${position}`) && <StatusBadge tone="success">{t("signed")}</StatusBadge>}
-                <OfflineSignaturePad label={t("verification", { position })} buttonLabel={signedKeys.has(`verification_${position}`) ? t("resign") : t("sign")} on_confirm={(image) => sign(`verification_${position}`, image)} />
-              </li>
-            ))}
-          </ul>
-        </div>
+<div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            {Array.from({ length: verificationCount }, (_, index) => index + 1).map((position) =>
+              render_signature_box(`verification_${position}`, t("verification", { position })),
+            )}
+          </div>
 </SectionCard>
       )}
 
@@ -188,10 +196,8 @@ export function OfflineOperate() {
 </SectionCard>
 
           <SectionCard title={t("closing")}>
-<div className="space-y-3">
-            <p className="text-sm text-neutral-dark">{t("closingHint")}</p>
-            <OfflineSignaturePad label={t("closing")} buttonLabel={signedKeys.has(confinedClosingSignature.key) ? t("resign") : t("sign")} on_confirm={(image) => sign(confinedClosingSignature.key, image)} />
-          </div>
+<p className="mb-3 text-sm text-neutral-dark">{t("closingHint")}</p>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">{render_signature_box(confinedClosingSignature.key, t("closing"))}</div>
 </SectionCard>
         </>
       )}
