@@ -255,7 +255,7 @@ export function create_organization_repositories(
       if (
         permission &&
         !is_admin_signer(request.signer) &&
-        !has_permission_sync(employee.employeeNumber, permission, request.area)
+        !has_permission_sync(employee.employeeNumber, permission, request.skipAreaScope ? undefined : request.area)
       ) {
         return deny("SIN_PERMISO_O_ALCANCE");
       }
@@ -752,7 +752,7 @@ export function create_organization_repositories(
           if (!employee) return { ok: false, reason: "ACTOR_NO_ENCONTRADO" };
           const permission = get_required_permission(input.role);
           roleAssignmentId = permission
-            ? (find_covering_assignment(employee.employeeNumber, permission, input.area)?.id ?? null)
+            ? (find_covering_assignment(employee.employeeNumber, permission, input.skipAreaScope ? undefined : input.area)?.id ?? null)
             : null;
           areaAssignmentId =
             find_covering_area_assignment(employee.employeeNumber, input.area)?.id ?? null;
