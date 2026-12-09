@@ -13,36 +13,44 @@ interface OfflineSignatureBoxProps {
   /** No se puede firmar todavía (faltan firmas previas). */
   disabled?: boolean;
   /** Texto del botón al volver a firmar (las capturas sin conexión permiten corregir antes de subir). */
-  resignLabel: string;
-  on_confirm: (image: string) => Promise<void>;
+  resignLabel?: string;
+  on_confirm?: (image: string) => Promise<void>;
+  /** Solo consulta (resumen de la bandeja): sin botones de firma. */
+  readOnly?: boolean;
+  /** Firma que no forma parte del flujo (p. ej. autorización Field Service): recuadro atenuado con este texto de apoyo. */
+  notRequired?: string;
 }
 
 /** Mismo recuadro que `SignatureBox` de la versión en línea, para las firmas que se recaban en el dispositivo. */
-export function OfflineSignatureBox({ label, description, signature, disabled = false, resignLabel, on_confirm }: OfflineSignatureBoxProps) {
+export function OfflineSignatureBox({ label, description, signature, disabled = false, resignLabel, on_confirm, readOnly = false, notRequired }: OfflineSignatureBoxProps) {
   const t = useTranslations("signature");
   const locale = useLocale();
   const hasSignature = signature !== null;
-  const canSign = !hasSignature && !disabled;
+  const canSign = !hasSignature && !disabled && !readOnly && on_confirm !== undefined;
   const tone = hasSignature
     ? "border-brand-green bg-green-50/50"
-    : canSign
+    : notRequired !== undefined
+      ? "border-dashed border-neutral-light bg-neutral-light/20 opacity-70"
+      : canSign
       ? "border-brand-cyan bg-cyan-50/50"
       : "border-dashed border-neutral-dark/50 bg-white";
   const badgeTone = hasSignature
     ? "bg-green-50 text-green-900 ring-brand-green"
-    : canSign
+    : notRequired !== undefined
+      ? "bg-neutral-light/30 text-neutral-dark ring-neutral-light"
+      : canSign
       ? "bg-cyan-50 text-brand-navy ring-brand-cyan"
       : "bg-neutral-light/30 text-neutral-dark ring-neutral-dark/40";
 
   return (
     <div className={`flex h-full flex-col rounded-xl border-2 p-3 text-sm ${tone}`}>
-      <p className={`flex items-center justify-between gap-2 font-bold ${description ? "mb-1" : "mb-2"}`}>
+      <p className={`flex items-center justify-between gap-2 font-bold ${description || notRequired ? "mb-1" : "mb-2"}`}>
         <span>{label}</span>
         <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs ring-1 ring-inset ${badgeTone}`}>
-          {hasSignature ? t("signed") : canSign ? t("toSign") : t("pending")}
+          {hasSignature ? t("signed") : notRequired !== undefined ? t("notRequired") : canSign ? t("toSign") : t("pending")}
         </span>
       </p>
-      {description && <p className="mb-2 text-xs text-neutral-dark">{description}</p>}
+      {(notRequired ?? description) && <p className="mb-2 text-xs text-neutral-dark">{notRequired ?? description}</p>}
       {signature && (
         <div>
           {/* eslint-disable-next-line @next/next/no-img-element -- data URL, no optimización */}
@@ -57,9 +65,9 @@ export function OfflineSignatureBox({ label, description, signature, disabled = 
           </p>
         </div>
       )}
-      {canSign && <OfflineSignaturePad label={label} buttonLabel={t("sign")} fullWidth on_confirm={on_confirm} />}
-      {!hasSignature && disabled && <p className="text-neutral-dark">{t("notYet")}</p>}
-      {hasSignature && (
+      {canSign && on_confirm && <OfflineSignaturePad label={label} buttonLabel={t("sign")} fullWidth on_confirm={on_confirm} />}
+      {!hasSignature && disabled && !readOnly && <p className="text-neutral-dark">{t("notYet")}</p>}
+      {hasSignature && !readOnly && on_confirm && resignLabel && (
         <div className="mt-2">
           <OfflineSignaturePad label={label} buttonLabel={resignLabel} variant="secondary" on_confirm={on_confirm} />
         </div>
