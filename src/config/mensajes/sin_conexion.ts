@@ -33,6 +33,9 @@ export const sinConexionEs = {
       newJsa: "Nuevo JSA",
       inbox: "Bandeja",
       backToApp: "Volver a la aplicación",
+      menuHome: "Inicio sin conexión",
+      newGroup: "Capturar sin conexión",
+      backToOnline: "Volver a la versión en línea",
     },
     home: {
       title: "Trabajo sin conexión",
@@ -231,6 +234,9 @@ export const sinConexionEn: typeof sinConexionEs = {
       newJsa: "New JSA",
       inbox: "Inbox",
       backToApp: "Back to the app",
+      menuHome: "Offline home",
+      newGroup: "Capture offline",
+      backToOnline: "Back to the online version",
     },
     home: {
       title: "Offline work",

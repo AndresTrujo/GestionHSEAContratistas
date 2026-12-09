@@ -42,6 +42,7 @@ export function OfflineShell({ children }: { children: ReactNode }) {
   const t = useTranslations("offline.shell");
   const c = useTranslations("common");
   const n = useTranslations("nav");
+  const p = useTranslations("permits");
   const pathname = usePathname();
   const [menuOpen, set_menu_open] = useState(false);
   const headerRef = useRef<HTMLElement>(null);
@@ -71,7 +72,7 @@ export function OfflineShell({ children }: { children: ReactNode }) {
     return () => window.removeEventListener(inboxChangedEvent, reload);
   }, [reload]);
 
-  // El menú del celular se cierra con Escape, al tocar fuera y al cambiar de página.
+  // El menú se cierra con Escape, al tocar fuera y al cambiar de página.
   useEffect(() => {
     if (!menuOpen) return;
     const close_on_outside = (event: MouseEvent) => {
@@ -90,14 +91,17 @@ export function OfflineShell({ children }: { children: ReactNode }) {
   useEffect(() => set_menu_open(false), [pathname]);
 
   const value = useMemo(() => ({ ...state, reload }), [state, reload]);
-  const links = [
-    { href: "/sin-conexion", label: t("home") },
-    { href: "/sin-conexion/jsa/nuevo", label: t("newJsa") },
-    { href: "/sin-conexion/bandeja", label: t("inbox") },
+  // Capturas disponibles sin conexión; los nombres salen del catálogo de permisos.
+  const captureLinks = [
+    { href: "/sin-conexion/jsa/nuevo", name: p("types.analisis-seguridad-jsa.name") },
+    { href: "/sin-conexion/alturas/nuevo", name: p("types.trabajos-en-alturas.name") },
+    { href: "/sin-conexion/caliente/nuevo", name: p("types.trabajos-calientes.name") },
+    { href: "/sin-conexion/confinado/nuevo", name: p("types.espacios-confinados.name") },
   ];
 
   const is_active = (href: string) => (href === "/sin-conexion" ? pathname === href : pathname === href || pathname.startsWith(`${href}/`));
-  const linkBase = "flex min-h-11 items-center justify-center rounded-lg md:inline-flex md:justify-start px-4 text-sm font-bold transition focus-visible:outline-white md:min-h-10";
+  const itemBase = "flex min-h-11 items-center justify-between gap-2 rounded-lg px-3 text-sm font-bold transition focus-visible:outline-brand-navy";
+  const get_item_class = (href: string) => `${itemBase} ${is_active(href) ? "bg-brand-navy text-white" : "text-brand-navy hover:bg-neutral-light/30"}`;
 
   return (
     <OfflineOwnerContext.Provider value={value}>
@@ -132,7 +136,8 @@ export function OfflineShell({ children }: { children: ReactNode }) {
                 onClick={() => set_menu_open((current) => !current)}
                 aria-expanded={menuOpen}
                 aria-controls="menu-sin-conexion"
-                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-bold text-white hover:bg-white/10 focus-visible:outline-white md:hidden"
+                aria-haspopup="true"
+                className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-white/40 px-3 text-sm font-bold text-white hover:bg-white/10 focus-visible:outline-white"
               >
                 <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                   {menuOpen ? <path d="M6 6l12 12M18 6L6 18" /> : <path d="M4 7h16M4 12h16M4 17h16" />}
@@ -145,22 +150,28 @@ export function OfflineShell({ children }: { children: ReactNode }) {
             id="menu-sin-conexion"
             aria-label={t("title")}
             hidden={!menuOpen}
-            className="mx-auto max-w-6xl flex-col gap-2 border-t border-white/20 bg-brand-navy-alt px-4 py-3 data-[open=true]:flex md:flex md:flex-row md:flex-wrap md:border-0 md:bg-transparent md:pb-3 md:pt-0 md:[&[hidden]]:flex"
-            data-open={menuOpen}
+            className="absolute right-4 top-full z-40 mt-1 max-h-[calc(100vh-5rem)] w-[min(20rem,calc(100vw-2rem))] overflow-y-auto rounded-xl border border-neutral-light bg-white p-2 text-brand-navy shadow-xl"
           >
-            {links.map((link) => (
-              // Enlace de documento completo: el service worker sirve la página guardada aunque no haya red.
-              <a
-                key={link.href}
-                href={link.href}
-                aria-current={is_active(link.href) ? "page" : undefined}
-                className={`${linkBase} ${is_active(link.href) ? "bg-white/15 text-white" : "text-white/85 hover:bg-white/10 hover:text-white"}`}
-              >
-                {link.label}
+            {/* Enlaces de documento completo: el service worker sirve la página guardada aunque no haya red. */}
+            <a href="/sin-conexion" aria-current={pathname === "/sin-conexion" ? "page" : undefined} className={get_item_class("/sin-conexion")}>
+              {t("menuHome")}
+            </a>
+            <p className="px-3 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-neutral-dark">{t("newGroup")}</p>
+            {captureLinks.map((link) => (
+              <a key={link.href} href={link.href} aria-current={is_active(link.href) ? "page" : undefined} className={get_item_class(link.href)}>
+                {link.name}
               </a>
             ))}
-            <a href="/inicio" className={`${linkBase} md:ml-auto border border-white/40 text-white hover:bg-white/10`}>
-              {t("backToApp")}
+            <div className="my-2 border-t border-neutral-light" />
+            <a href="/sin-conexion/bandeja" aria-current={is_active("/sin-conexion/bandeja") ? "page" : undefined} className={get_item_class("/sin-conexion/bandeja")}>
+              {t("inbox")}
+              {state.pendingCount > 0 && (
+                <span className="rounded-full bg-brand-green px-2 py-0.5 text-xs font-bold text-white">{state.pendingCount}</span>
+              )}
+            </a>
+            <div className="my-2 border-t border-neutral-light" />
+            <a href="/inicio" className={`${itemBase} border border-brand-navy text-brand-navy hover:bg-neutral-light/30`}>
+              {t("backToOnline")}
             </a>
           </nav>
         </header>
