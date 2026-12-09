@@ -22,31 +22,11 @@ import {
   jsaPermitQuestions,
 } from "@/config/jsa";
 import { get_hazard_name, get_risk_text } from "@/config/mensajes/peligros_jsa";
-import type { PermitSignature } from "@/domain/permisos";
 import { get_offline_store } from "@/lib/sin_conexion/cliente/base_local";
 import type { OfflineCapture } from "@/lib/sin_conexion/cliente/estados";
 import { build_offline_jsa_view, download_offline_jsa_pdf, type OfflineJsaView } from "@/lib/sin_conexion/cliente/jsa_resumen";
 import { OfflineOwnerContext } from "./OfflineShell";
-
-/** Recuadro de una firma: el trazo si ya se firmó, o «Pendiente». */
-function SignatureCell({ label, signature, pending, signed }: { label: string; signature: PermitSignature | undefined; pending: string; signed: string }) {
-  return (
-    <div className="rounded-xl border border-neutral-light p-3 text-sm">
-      <p className="mb-2 font-bold text-brand-navy">{label}</p>
-      {signature ? (
-        <>
-          <StatusBadge tone="success">{signed}</StatusBadge>
-          {signature.image && (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={signature.image} alt="" className="mt-2 h-16 w-auto rounded border border-neutral-light bg-white" />
-          )}
-        </>
-      ) : (
-        <StatusBadge tone="warning">{pending}</StatusBadge>
-      )}
-    </div>
-  );
-}
+import { OfflineSignatureBox } from "./OfflineSignatureBox";
 
 /** Resumen de un JSA capturado sin conexión (`?captura=<clientId>`), con la misma estructura que el detalle en línea. */
 export function OfflineJsaSummary() {
@@ -82,7 +62,18 @@ export function OfflineJsaSummary() {
   const maxRisk = Math.max(...steps.map((step) => step.risk));
   const maxLevel = get_risk_level(maxRisk);
   const requiresPermit = jsaPermitQuestions.some((question) => permit.fields[question.field] === "yes");
-  const signature_of = (key: string) => permit.signatures.find((item) => item.key === key);
+  // Mismo recuadro que en línea, solo de consulta; quien firma es el nombre guardado o, si falta, el dado.
+  const render_box = (key: string, label: string, fallbackName: string) => {
+    const signature = permit.signatures.find((item) => item.key === key);
+    return (
+      <OfflineSignatureBox
+        key={key}
+        label={label}
+        readOnly
+        signature={signature?.image ? { image: signature.image, signerName: signature.employeeName ?? fallbackName, signedAt: signature.signedAt } : null}
+      />
+    );
+  };
 
   const download = async () => {
     set_error(null);
@@ -208,15 +199,7 @@ export function OfflineJsaSummary() {
       <div className="mb-6">
         <SectionCard title={t("detail.participantsTitle")}>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            {participants.map((participant) => (
-              <SignatureCell
-                key={participant.position}
-                label={`${participant.name} · ${participant.job} · ${participant.company}`}
-                signature={signature_of(get_participant_key(participant.position))}
-                pending={o("pending")}
-                signed={o("signed")}
-              />
-            ))}
+            {participants.map((participant) => render_box(get_participant_key(participant.position), participant.name, participant.name))}
           </div>
         </SectionCard>
       </div>
@@ -226,12 +209,9 @@ export function OfflineJsaSummary() {
         <div className="grid gap-3 sm:grid-cols-3">
           {jsaApprovalSignatures.map((item) =>
             item.key === "executor" ? (
-              <SignatureCell key={item.key} label={t(`approvals.${item.key}.label`)} signature={signature_of(item.key)} pending={o("pending")} signed={o("signed")} />
+              render_box(item.key, t(`approvals.${item.key}.label`), stored.package.actor.name)
             ) : (
-              <div key={item.key} className="rounded-xl border border-neutral-light bg-neutral-light/20 p-3 text-sm">
-                <p className="mb-2 font-bold text-brand-navy">{t(`approvals.${item.key}.label`)}</p>
-                <p className="text-neutral-dark">{t("selfApprovalSkipped")}</p>
-              </div>
+              <OfflineSignatureBox key={item.key} label={t(`approvals.${item.key}.label`)} readOnly signature={null} notRequired={t("selfApprovalSkipped")} />
             ),
           )}
         </div>
