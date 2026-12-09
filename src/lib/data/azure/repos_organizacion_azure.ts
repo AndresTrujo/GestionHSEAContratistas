@@ -494,7 +494,7 @@ async function can_sign_db(db: Queryable, request: CanSignRequest): Promise<Sign
     if (
       permission &&
       !(await is_hsea_admin_db(db, request.signer.employeeNumber)) &&
-      !(await has_permission_db(db, request.signer.employeeNumber, permission, request.area))
+      !(await has_permission_db(db, request.signer.employeeNumber, permission, request.skipAreaScope ? undefined : request.area))
     ) {
       return deny("SIN_PERMISO_O_ALCANCE");
     }
@@ -1195,11 +1195,12 @@ export function create_organization_repositories_azure(): OrganizationRepositori
                      FROM v_permisos_empleado pe
                      JOIN departamentos d ON d.id = CAST($3 AS int)
                     WHERE pe.no_empleado = $1 AND pe.permiso_codigo = $2
-                      AND (pe.alcance = 'GLOBAL'
+                      AND (CAST($5 AS bit) = 1
+                        OR pe.alcance = 'GLOBAL'
                         OR (pe.alcance = 'LINEA_MANDO'     AND pe.linea_mando_id = d.linea_mando_id)
                         OR (pe.alcance = 'DEPARTAMENTO'    AND pe.departamento_id = CAST($3 AS int))
                         OR (pe.alcance = 'SUBDEPARTAMENTO' AND pe.subdepartamento_id = CAST($4 AS int)))`,
-                  [number, permission, input.area.departmentId, input.area.subdepartmentId],
+                  [number, permission, input.area.departmentId, input.area.subdepartmentId, input.skipAreaScope ? 1 : 0],
                 );
                 roleAssignmentId = role.rows[0]?.empleado_rol_id ?? null;
               }

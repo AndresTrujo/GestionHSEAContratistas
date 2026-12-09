@@ -111,6 +111,11 @@ export interface CanSignRequest {
   role: SignerRole;
   signer: SignerIdentity;
   area: PermitArea;
+  /**
+   * Field Service (FISE) del departamento "Servicio en campo" firmando un permiso que él mismo elaboró:
+   * se exige el permiso de firma pero no que su alcance cubra el área del permiso.
+   */
+  skipAreaScope?: boolean;
 }
 
 export interface SignPermitInput extends CanSignRequest {

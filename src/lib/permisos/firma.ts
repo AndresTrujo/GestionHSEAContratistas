@@ -11,7 +11,9 @@ import {
 } from "@/config/tipos_permiso";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { fieldServiceDepartmentName } from "@/lib/sin_conexion/paquete";
 import type { PermitActor } from "./actor";
+import { is_field_service_actor } from "./autoaprobacion";
 import { is_provider_only_signature } from "./firma_proveedor";
 
 export type SignStepResult =
@@ -38,6 +40,19 @@ async function is_hsea_employee(actor: PermitActor): Promise<boolean> {
   if (!employee || !employee.active) return false;
   const hsea = departments.find((department) => department.name.trim().toUpperCase() === hseaDepartmentName);
   return hsea !== undefined && employee.departmentId === hsea.id;
+}
+
+/**
+ * ¿Es un Field Service (rol FISE) del departamento "Servicio en campo" firmando un permiso que él mismo
+ * elaboró? En ese caso su firma de rol no depende del área de trabajo elegida en el permiso.
+ */
+async function is_field_service_author(actor: PermitActor, permit: WorkPermit): Promise<boolean> {
+  if (!is_field_service_actor(actor) || !is_permit_author(permit, actor.actorId)) return false;
+  const { employees, organization } = get_repositories();
+  const [employee, departments] = await Promise.all([employees.find_by_number(actor.actorId), organization.list_departments()]);
+  if (!employee || !employee.active) return false;
+  const fieldService = departments.find((department) => department.name.trim() === fieldServiceDepartmentName);
+  return fieldService !== undefined && employee.departmentId === fieldService.id;
 }
 
 function is_signer_role(permit: WorkPermit, key: string): key is SignerRole {
@@ -133,6 +148,7 @@ async function sign_step_core(
     role: key,
     signer,
     area: permit.area,
+    ...((await is_field_service_author(actor, permit)) ? { skipAreaScope: true } : {}),
     image,
     documentHash: hash_permit_content(permit),
     ...(offline ? { capture: offline } : {}),
