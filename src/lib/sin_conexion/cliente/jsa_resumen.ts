@@ -20,7 +20,8 @@ export interface OfflineJsaView {
  */
 export function build_offline_jsa_view(capture: OfflineCapture, offlinePackage: OfflinePackage): OfflineJsaView | null {
   const formData = entries_to_form_data(capture.entries);
-  const parsed = parse_jsa_content(formData);
+  // Las capturas guardadas antes de exigir el riesgo residual se siguen mostrando; al sincronizar se validan.
+  const parsed = parse_jsa_content(formData, { allowUnmitigated: true });
   if (!parsed.ok) return null;
   const read = (name: string): string => String(formData.get(name) ?? "").trim();
 

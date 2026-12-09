@@ -79,6 +79,7 @@ export default async function NewJsaPage({ searchParams }: NewJsaPageProps) {
           {editingPermit ? t("jsa.form.errorIncompleteEdit") : t("jsa.form.errorIncompleteNew")}
         </FormAlert>
       )}
+      {error === "unmitigatedRisk" && <FormAlert>{t("jsa.residual.errorUnmitigated")}</FormAlert>}
       {participantError && <FormAlert>{participantError}</FormAlert>}
 
       <JsaForm create_action={editingPermit ? update_jsa : create_jsa} check_action={check_jsa_certifications} className="space-y-6">

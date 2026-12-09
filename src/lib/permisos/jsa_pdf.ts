@@ -2,6 +2,7 @@ import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFImage, type PDFP
 import {
   get_jsa_participants,
   get_jsa_selected_risk_ids,
+  get_jsa_step_controls_text,
   get_jsa_steps,
   get_participant_key,
   is_jsa_self_approved,
@@ -264,7 +265,7 @@ function draw_continuation_page(
     draw_fitted(page, bold, sanitize, String(step.number), cell(60.5, 86.8), { maxSize: 9, align: "center" });
     draw_fitted(page, font, sanitize, step.description, cell(...stepColumns.description), { maxSize: 7 });
     draw_fitted(page, font, sanitize, step.hazards, cell(...stepColumns.hazards), { maxSize: 7, align: "center" });
-    draw_fitted(page, font, sanitize, step.controls, cell(...stepColumns.controls), { maxSize: 7 });
+    draw_fitted(page, font, sanitize, get_jsa_step_controls_text(step), cell(...stepColumns.controls), { maxSize: 7 });
     for (const [column, value, color] of [
       [stepColumns.probability, step.probability, get_level_color(step.probability)],
       [stepColumns.severity, step.severity, get_level_color(step.severity)],
@@ -316,7 +317,7 @@ export async function build_jsa_pdf_with_template(template: Uint8Array, permit: 
     const cell = (range: readonly [number, number]): Cell => ({ x0: range[0], y0, x1: range[1], y1 });
     draw_fitted(first, font, sanitize, step.description, cell(stepColumns.description), { maxSize: 7 });
     draw_fitted(first, font, sanitize, step.hazards, cell(stepColumns.hazards), { maxSize: 7, align: "center" });
-    draw_fitted(first, font, sanitize, step.controls, cell(stepColumns.controls), { maxSize: 7 });
+    draw_fitted(first, font, sanitize, get_jsa_step_controls_text(step), cell(stepColumns.controls), { maxSize: 7 });
     for (const [range, value, color] of [
       [stepColumns.probability, step.probability, get_level_color(step.probability)],
       [stepColumns.severity, step.severity, get_level_color(step.severity)],

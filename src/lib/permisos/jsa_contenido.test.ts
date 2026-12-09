@@ -110,4 +110,53 @@ describe("parse_jsa_content", () => {
     if (!result.ok) return;
     expect(result.stepCount).toBe(1);
   });
+
+  describe("riesgo inaceptable (R ≥ 12)", () => {
+    const highRisk = { step1P: "3", step1S: "4" };
+
+    it("exige el riesgo residual", () => {
+      expect(parse_jsa_content(make_form(highRisk))).toEqual({ ok: false, errorCode: "unmitigatedRisk" });
+    });
+
+    it("guarda el riesgo inicial y el residual con sus contramedidas", () => {
+      const result = parse_jsa_content(make_form({
+        ...highRisk,
+        step1ResidualMeasures: ["specificPpe", "inventada", "workRhythm"],
+        step1ResidualNotes: "Ritmo 45-15",
+        step1ResidualP: "2",
+        step1ResidualS: "4",
+      }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.fields).toMatchObject({
+        step1R: 12,
+        step1ResidualP: 2,
+        step1ResidualS: 4,
+        step1ResidualR: 8,
+        step1ResidualMeasures: "specificPpe,workRhythm",
+        step1ResidualNotes: "Ritmo 45-15",
+      });
+    });
+
+    it("rechaza un residual que sigue en 12 o más, o sin contramedidas", () => {
+      const stillHigh = make_form({ ...highRisk, step1ResidualMeasures: "extraPerson", step1ResidualP: "3", step1ResidualS: "4" });
+      const noMeasure = make_form({ ...highRisk, step1ResidualP: "1", step1ResidualS: "4" });
+      expect(parse_jsa_content(stillHigh)).toEqual({ ok: false, errorCode: "unmitigatedRisk" });
+      expect(parse_jsa_content(noMeasure)).toEqual({ ok: false, errorCode: "unmitigatedRisk" });
+    });
+
+    it("acepta capturas anteriores sin residual solo si se pide", () => {
+      const result = parse_jsa_content(make_form(highRisk), { allowUnmitigated: true });
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.fields.step1ResidualR).toBeUndefined();
+    });
+
+    it("no guarda residual en pasos con riesgo menor a 12", () => {
+      const result = parse_jsa_content(make_form({ step1ResidualP: "1", step1ResidualS: "1", step1ResidualMeasures: "extraPerson" }));
+      expect(result.ok).toBe(true);
+      if (!result.ok) return;
+      expect(result.fields.step1ResidualR).toBeUndefined();
+    });
+  });
 });

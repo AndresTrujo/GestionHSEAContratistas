@@ -20,8 +20,10 @@ import {
   jsaEnvironmental,
   jsaHazards,
   jsaPermitQuestions,
+  requires_residual_risk,
 } from "@/config/jsa";
 import { get_hazard_name, get_risk_text } from "@/config/mensajes/peligros_jsa";
+import { JsaResidualRiskCell, JsaUnacceptableRiskNotice } from "@/components/permisos/JsaRiskRecord";
 import { get_offline_store } from "@/lib/sin_conexion/cliente/base_local";
 import type { OfflineCapture } from "@/lib/sin_conexion/cliente/estados";
 import { build_offline_jsa_view, download_offline_jsa_pdf, type OfflineJsaView } from "@/lib/sin_conexion/cliente/jsa_resumen";
@@ -61,6 +63,9 @@ export function OfflineJsaSummary() {
   const selectedEnvironmental = String(permit.fields.environmental ?? "").split(",");
   const maxRisk = Math.max(...steps.map((step) => step.risk));
   const maxLevel = get_risk_level(maxRisk);
+  const hasResidual = steps.some((step) => step.residual);
+  // Captura guardada antes de exigir el riesgo residual: el servidor la rechazará al sincronizar.
+  const hasUnmitigated = steps.some((step) => !step.residual && requires_residual_risk(step.risk));
   const requiresPermit = jsaPermitQuestions.some((question) => permit.fields[question.field] === "yes");
   // Mismo recuadro que en línea, solo de consulta; quien firma es el nombre guardado o, si falta, el dado.
   const render_box = (key: string, label: string, fallbackName: string) => {
@@ -105,6 +110,8 @@ export function OfflineJsaSummary() {
           {t("detail.maxRisk", { risk: maxRisk, level: t(`riskLevels.${maxLevel.key}.label`) })}
         </span>
       </p>
+      {hasUnmitigated && <FormAlert>{t("residual.errorUnmitigated")}</FormAlert>}
+      <JsaUnacceptableRiskNotice steps={steps} />
 
       <DetailCard
         items={[
@@ -141,6 +148,7 @@ export function OfflineJsaSummary() {
                   <th scope="col" className={thClass}>{t("detail.tableProbability")}</th>
                   <th scope="col" className={thClass}>{t("detail.tableSeverity")}</th>
                   <th scope="col" className={thClass}>{t("detail.tableRisk")}</th>
+                  {hasResidual && <th scope="col" className={thClass}>{t("residual.tableResidual")}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -156,6 +164,7 @@ export function OfflineJsaSummary() {
                       <td className={tdClass}><span className={`inline-block rounded px-2 py-0.5 font-bold ${get_level_class(step.probability)}`}>{step.probability}</span></td>
                       <td className={tdClass}><span className={`inline-block rounded px-2 py-0.5 font-bold ${get_level_class(step.severity)}`}>{step.severity}</span></td>
                       <td className={tdClass}><span title={levelLabel} className={`inline-block whitespace-nowrap rounded px-2 py-0.5 font-bold ${level.className}`}>{step.risk} · {levelLabel}</span></td>
+                      {hasResidual && <td className={tdClass}><JsaResidualRiskCell step={step} /></td>}
                     </tr>
                   );
                 })}

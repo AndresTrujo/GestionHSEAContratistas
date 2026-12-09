@@ -62,7 +62,7 @@ export function JsaAnalysis({ legend, initialPermit, stepHazardNumbers }: { lege
               key={index}
               row={index + 1}
               hazards={stepHazards[index + 1] ?? noHazards}
-              initialStep={initialSteps[index] ? { description: initialSteps[index].description, controls: initialSteps[index].controls, probability: initialSteps[index].probability, severity: initialSteps[index].severity } : undefined}
+              initialStep={initialSteps[index] ? { description: initialSteps[index].description, controls: initialSteps[index].controls, probability: initialSteps[index].probability, severity: initialSteps[index].severity, residual: initialSteps[index].residual } : undefined}
               hazardNumbers={stepHazardNumbers}
               on_hazards_change={handle_hazards_change}
               on_description_change={handle_description_change}

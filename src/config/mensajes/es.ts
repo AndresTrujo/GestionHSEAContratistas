@@ -3,6 +3,7 @@ import { permisosConfinadosStopCelularEs } from "./permisos_confinados_stop_celu
 import { contratistasEs } from "./contratistas";
 import { administracionEs } from "./administracion";
 import { sinConexionEs } from "./sin_conexion";
+import { residualRiskJsaEs } from "./riesgo_residual_jsa";
 
 /**
  * Textos de la interfaz en español (idioma base). Cada clave nueva se agrega aquí y en `en.ts`: el tipo
@@ -515,6 +516,7 @@ export const es = {
       hazardNumber: "N° de peligro",
       hazardPlaceholder: "Elige uno o varios",
     },
+    residual: residualRiskJsaEs,
     certModal: {
       title: "Certificaciones faltantes",
       body: "El trabajo requiere permiso y los siguientes colaboradores de contratista no tienen las certificaciones necesarias. Cambia al participante o pide al contratista que cargue y valide su documentación. No se perdió nada de lo capturado.",
