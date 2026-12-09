@@ -12,6 +12,7 @@ export const en: Messages = {
     switchTo: "Change the language to {language}",
   },
   common: {
+    pullToRefresh: { pull: "Pull to refresh", release: "Release to refresh", refreshing: "Refreshing…" },
     appName: "Work Permits",
     brand: "<accent>Work Permit</accent> Platform",
     brandContractors: "HSEA Management <accent>Contractors</accent>",

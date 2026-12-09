@@ -5,6 +5,7 @@ import { PermitFilters } from "@/components/permisos/PermitFilters";
 import { PermitStatusBadge } from "@/components/permisos/PermitStatusBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { PageHeader } from "@/components/ui/PageHeader";
+import { PullToRefresh } from "@/components/ui/PullToRefresh";
 import type { WorkPermit } from "@/domain/permisos";
 import type { PermitFilters as Filters } from "@/lib/permisos/busqueda";
 import { get_translator } from "@/lib/idioma/idioma";
@@ -60,6 +61,7 @@ export async function PermitListView({
 
   return (
     <>
+      <PullToRefresh />
       <Breadcrumbs
         items={[
           { label: t("nav.home"), href: "/inicio" },
