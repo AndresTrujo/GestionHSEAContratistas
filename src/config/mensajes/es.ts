@@ -379,36 +379,37 @@ export const es = {
       complete: "Firmas completas",
     },
     riskLevels: {
-      acceptable: { label: "Riesgo aceptable", description: "El trabajador puede continuar sus actividades." },
-      notable: { label: "Riesgo notable", description: "Se pueden implementar mejoras en los controles." },
+      acceptable: { label: "Riesgo bajo", description: "El trabajador puede continuar sus actividades. (No significativo)" },
+      notable: { label: "Riesgo medio", description: "Se pueden implementar mejoras en los controles. (No significativo)" },
       important: {
-        label: "Riesgo importante",
-        description: "El trabajador puede continuar sus actividades; se deben implementar mejoras en los controles.",
+        label: "Riesgo alto",
+        description:
+          "El trabajador puede continuar sus actividades; se deben implementar mejoras en los controles. (Significativo tolerable)",
       },
       unacceptable: {
-        label: "Riesgo inaceptable",
+        label: "Riesgo muy alto",
         description:
-          "El trabajador no puede continuar sus actividades; se debe implementar un control inmediato y/o temporal y programar un control definitivo de prevención.",
+          "Riesgo significativo inaceptable: el trabajador no puede continuar sus actividades; se debe implementar un control inmediato y/o temporal y programar un control definitivo de prevención.",
       },
     },
     probability: {
-      "1": { label: "Control aceptable", description: "El peligro es controlado mediante controles de ingeniería." },
+      "1": { label: "Baja", description: "El peligro es controlado mediante controles de ingeniería automáticos." },
       "2": {
-        label: "Control considerable",
+        label: "Media",
         description:
           "El peligro es controlado mediante controles de ingeniería/humano-dependientes que impiden la interacción con el personal.",
       },
       "3": {
-        label: "Control mejorable",
+        label: "Alta",
         description: "El peligro es controlado mediante controles administrativos que instruyen al personal la forma segura.",
       },
-      "4": { label: "Control deficiente", description: "El peligro es controlado únicamente con el uso e implementación del EPP." },
+      "4": { label: "Muy alta", description: "El peligro es controlado únicamente con el uso e implementación del EPP." },
     },
     severity: {
-      "1": { label: "Ligeramente dañino", description: "Lesiones que solo requieren atención de primeros auxilios." },
-      "2": { label: "Dañino", description: "Lesiones que requieren tratamiento médico." },
-      "3": { label: "Altamente dañino", description: "Lesiones que generan actividades reducidas o restringidas o una incapacidad." },
-      "4": { label: "Extremadamente dañino", description: "Lesiones que generan incapacidad permanente total o parcial." },
+      "1": { label: "Baja", description: "Primer auxilio." },
+      "2": { label: "Media", description: "Atención médica | tratamiento médico." },
+      "3": { label: "Alta", description: "Lesión incapacitante." },
+      "4": { label: "Muy alta", description: "Lesión mayor: incapacidad prolongada, varias personas afectadas o fatalidad." },
     },
     permitQuestions: {
       permitHeights: "Trabajos en altura",
