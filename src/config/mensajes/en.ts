@@ -373,35 +373,36 @@ export const en: Messages = {
       complete: "All signed",
     },
     riskLevels: {
-      acceptable: { label: "Acceptable risk", description: "The worker can continue their activities." },
-      notable: { label: "Notable risk", description: "Improvements to the controls can be implemented." },
+      acceptable: { label: "Low risk", description: "The worker can continue their activities. (Not significant)" },
+      notable: { label: "Medium risk", description: "Improvements to the controls can be implemented. (Not significant)" },
       important: {
-        label: "Significant risk",
-        description: "The worker can continue their activities; improvements to the controls must be implemented.",
+        label: "High risk",
+        description:
+          "The worker can continue their activities; improvements to the controls must be implemented. (Significant, tolerable)",
       },
       unacceptable: {
-        label: "Unacceptable risk",
+        label: "Very high risk",
         description:
-          "The worker cannot continue their activities; an immediate and/or temporary control must be implemented and a permanent preventive control must be scheduled.",
+          "Significant unacceptable risk: the worker cannot continue their activities; an immediate and/or temporary control must be implemented and a permanent preventive control must be scheduled.",
       },
     },
     probability: {
-      "1": { label: "Acceptable control", description: "The hazard is controlled by engineering controls." },
+      "1": { label: "Low", description: "The hazard is controlled by automatic engineering controls." },
       "2": {
-        label: "Considerable control",
+        label: "Medium",
         description: "The hazard is controlled by engineering/human-dependent controls that prevent interaction with personnel.",
       },
       "3": {
-        label: "Improvable control",
+        label: "High",
         description: "The hazard is controlled by administrative controls that instruct personnel on the safe way to work.",
       },
-      "4": { label: "Deficient control", description: "The hazard is controlled only by the use and implementation of PPE." },
+      "4": { label: "Very high", description: "The hazard is controlled only by the use and implementation of PPE." },
     },
     severity: {
-      "1": { label: "Slightly harmful", description: "Injuries that only require first aid." },
-      "2": { label: "Harmful", description: "Injuries that require medical treatment." },
-      "3": { label: "Highly harmful", description: "Injuries that lead to reduced or restricted activities or a disability." },
-      "4": { label: "Extremely harmful", description: "Injuries that lead to total or partial permanent disability." },
+      "1": { label: "Low", description: "First aid." },
+      "2": { label: "Medium", description: "Medical attention | medical treatment." },
+      "3": { label: "High", description: "Disabling injury." },
+      "4": { label: "Very high", description: "Major injury: prolonged disability, several people affected or fatality." },
     },
     permitQuestions: {
       permitHeights: "Work at heights",

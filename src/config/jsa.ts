@@ -37,17 +37,17 @@ export function get_level_class(value: number): string {
 }
 
 export const jsaProbabilityLevels = [
-  { value: 1, label: "Control aceptable", description: "El peligro es controlado mediante controles de ingeniería." },
-  { value: 2, label: "Control considerable", description: "El peligro es controlado mediante controles de ingeniería/humano-dependientes que impiden la interacción con el personal." },
-  { value: 3, label: "Control mejorable", description: "El peligro es controlado mediante controles administrativos que instruyen al personal la forma segura." },
-  { value: 4, label: "Control deficiente", description: "El peligro es controlado únicamente con el uso e implementación del EPP." },
+  { value: 1, label: "Baja", description: "El peligro es controlado mediante controles de ingeniería automáticos." },
+  { value: 2, label: "Media", description: "El peligro es controlado mediante controles de ingeniería/humano-dependientes que impiden la interacción con el personal." },
+  { value: 3, label: "Alta", description: "El peligro es controlado mediante controles administrativos que instruyen al personal la forma segura." },
+  { value: 4, label: "Muy alta", description: "El peligro es controlado únicamente con el uso e implementación del EPP." },
 ] as const;
 
 export const jsaSeverityLevels = [
-  { value: 1, label: "Ligeramente dañino", description: "Lesiones que solo requieren atención de primeros auxilios." },
-  { value: 2, label: "Dañino", description: "Lesiones que requieren tratamiento médico." },
-  { value: 3, label: "Altamente dañino", description: "Lesiones que generan actividades reducidas o restringidas o una incapacidad." },
-  { value: 4, label: "Extremadamente dañino", description: "Lesiones que generan incapacidad permanente total o parcial." },
+  { value: 1, label: "Baja", description: "Primer auxilio." },
+  { value: 2, label: "Media", description: "Atención médica | tratamiento médico." },
+  { value: 3, label: "Alta", description: "Lesión incapacitante." },
+  { value: 4, label: "Muy alta", description: "Lesión mayor: incapacidad prolongada, varias personas afectadas o fatalidad." },
 ] as const;
 
 /** Nivel de riesgo; `key` identifica el nivel para traducir su nombre y descripción (`jsa.riskLevels`). */
@@ -62,32 +62,33 @@ export function get_risk_level(risk: number): {
   if (risk <= 4) {
     return {
       key: "acceptable",
-      label: "Riesgo aceptable",
-      description: "El trabajador puede continuar sus actividades.",
+      label: "Riesgo bajo",
+      description: "El trabajador puede continuar sus actividades. (No significativo)",
       className: "bg-lime-400 text-brand-navy",
     };
   }
   if (risk <= 8) {
     return {
       key: "notable",
-      label: "Riesgo notable",
-      description: "Se pueden implementar mejoras en los controles.",
+      label: "Riesgo medio",
+      description: "Se pueden implementar mejoras en los controles. (No significativo)",
       className: "bg-yellow-300 text-brand-navy",
     };
   }
   if (risk <= 12) {
     return {
       key: "important",
-      label: "Riesgo importante",
-      description: "El trabajador puede continuar sus actividades; se deben implementar mejoras en los controles.",
+      label: "Riesgo alto",
+      description:
+        "El trabajador puede continuar sus actividades; se deben implementar mejoras en los controles. (Significativo tolerable)",
       className: "bg-orange-400 text-brand-navy",
     };
   }
   return {
     key: "unacceptable",
-    label: "Riesgo inaceptable",
+    label: "Riesgo muy alto",
     description:
-      "El trabajador no puede continuar sus actividades; se debe implementar un control inmediato y/o temporal y programar un control definitivo de prevención.",
+      "Riesgo significativo inaceptable: el trabajador no puede continuar sus actividades; se debe implementar un control inmediato y/o temporal y programar un control definitivo de prevención.",
     className: "bg-red-600 text-white",
   };
 }
