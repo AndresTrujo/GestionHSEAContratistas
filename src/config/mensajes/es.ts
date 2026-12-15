@@ -156,6 +156,8 @@ export const es = {
       closed: "Cerrados",
       folio: "Folio",
       status: "Estado",
+      signatures: "Firmas",
+      signaturesComplete: "Firmas completas",
       empty: "No hay permisos que coincidan con el filtro.",
     },
     filters: {

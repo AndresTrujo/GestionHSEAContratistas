@@ -150,6 +150,8 @@ export const en: Messages = {
       closed: "Closed",
       folio: "Folio",
       status: "Status",
+      signatures: "Signatures",
+      signaturesComplete: "Signatures complete",
       empty: "No permits match the filter.",
     },
     filters: {

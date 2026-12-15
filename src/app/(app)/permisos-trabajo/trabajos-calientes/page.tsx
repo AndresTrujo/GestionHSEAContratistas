@@ -1,6 +1,7 @@
+import { render_signature_status } from "@/components/permisos/EstatusFirmas";
 import { PermitListView } from "@/components/permisos/PermitListView";
 import { find_permit_type } from "@/config/tipos_permiso";
-import { hotWorkSlug } from "@/config/trabajos_calientes";
+import { get_hot_work_approval_signatures, hotWorkSlug } from "@/config/trabajos_calientes";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
 import { get_translator } from "@/lib/idioma/idioma";
@@ -29,6 +30,7 @@ export default async function HotWorkPermitsPage({ searchParams }: PermitListPag
         { header: t("hotWork.columns.date"), render: (permit) => String(permit.fields.date) },
         { header: t("hotWork.columns.workArea"), render: (permit) => String(permit.fields.workArea) },
         { header: t("hotWork.columns.requester"), render: (permit) => String(permit.fields.requesterName) },
+        { header: t("permits.list.signatures"), render: (permit) => render_signature_status(permit, get_hot_work_approval_signatures(permit), (key) => t(`hotWork.approvals.${key}`), t("permits.list.signaturesComplete")) },
       ]}
     />
   );
