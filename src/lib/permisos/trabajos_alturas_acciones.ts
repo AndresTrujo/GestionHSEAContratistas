@@ -9,7 +9,6 @@ import { get_session } from "@/lib/auth/sesion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { notify_permit_signed } from "@/lib/notificaciones/avisos";
 import { can_access_permit, can_sign_key, get_actor_type, require_permit_actor, type PermitActor } from "./actor";
-import { can_sign_participant } from "./ejecutantes";
 import { sign_step } from "./firma";
 import { get_required_approvals, is_self_approved } from "@/config/tipos_permiso";
 import { create_heights_record } from "./trabajos_alturas_servicio";
@@ -67,8 +66,7 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
   const actor = await require_permit_actor();
   const employeeNumber = actor.actorId;
   const key = read_text(formData, "key");
-  const allowClosed = /^executor_participant_\d+$/.test(key);
-  const permit = await load_open_permit(formData, actor, allowClosed);
+  const permit = await load_open_permit(formData, actor);
   const detailPath = `${basePath}/${permit.id}`;
   if (!can_sign_key(actor, key)) redirect(`${detailPath}?error=role`);
 
@@ -80,16 +78,7 @@ export async function sign_heights_permit(formData: FormData): Promise<void> {
     verificationPosition >= 1 &&
     verificationPosition <= heightsVerificationCount;
   const isExtensionKey = key === "extension";
-  const executorParticipantMatch = /^executor_participant_(\d+)$/.exec(key);
-  const executorParticipantPosition = executorParticipantMatch ? Number(executorParticipantMatch[1]) : 0;
-  const isExecutorParticipantKey = executorParticipantPosition > 0 &&
-    Boolean(permit.fields[`executorAddedAt_${executorParticipantPosition}`]) &&
-    Boolean(String(permit.fields[`executor${executorParticipantPosition}`] ?? "").trim()) &&
-    !permit.fields[`executorRemovedAt_${executorParticipantPosition}`];
-  if (!isApprovalKey && !isVerificationKey && !isExtensionKey && !isExecutorParticipantKey) redirect(detailPath);
-  if (isExecutorParticipantKey && !(await can_sign_participant(actor, permit.id, executorParticipantPosition, "executor"))) {
-    redirect(`${detailPath}?error=participant_not_you`);
-  }
+  if (!isApprovalKey && !isVerificationKey && !isExtensionKey) redirect(detailPath);
   if (find_heights_signature(permit, key)) redirect(detailPath);
 
   const image = read_text(formData, "signatureImage");

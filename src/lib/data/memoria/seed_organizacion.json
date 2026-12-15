@@ -96,22 +96,22 @@
   {
    "id": 12,
    "linea_mando_id": 2,
-   "nombre": "Refurbish"
+   "nombre": "PRU Packing Refurbishing & Upgrades"
   },
   {
    "id": 13,
    "linea_mando_id": 2,
-   "nombre": "Operaciones y Mantenimiento"
+   "nombre": "Field Services Operation"
   },
   {
    "id": 14,
    "linea_mando_id": 2,
-   "nombre": "Controles"
+   "nombre": "Control Engineering"
   },
   {
    "id": 15,
    "linea_mando_id": 2,
-   "nombre": "Overhaul e Ingeniería"
+   "nombre": "Overhaul"
   },
   {
    "id": 16,
@@ -157,6 +157,11 @@
    "id": 24,
    "linea_mando_id": 2,
    "nombre": "Servicio en campo"
+  },
+  {
+   "id": 25,
+   "linea_mando_id": 2,
+   "nombre": "Construction Service"
   }
  ],
  "subdepartamentos": [
