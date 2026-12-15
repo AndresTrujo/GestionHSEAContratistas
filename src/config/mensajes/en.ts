@@ -157,6 +157,8 @@ export const en: Messages = {
     filters: {
       search: "Search by folio or name",
       searchPlaceholder: "E.g. TC-2026-0001 or Juan Pérez",
+      area: "Area",
+      areaAll: "All areas",
       from: "From",
       to: "To",
       submit: "Filter",

@@ -45,22 +45,28 @@ describe("parse_permit_filters", () => {
 
 describe("apply_permit_filters", () => {
   it("filtra por rango de fechas del permiso", () => {
-    const result = apply_permit_filters(permits, { query: "", from: "2026-10-04", to: "2026-10-05" });
+    const result = apply_permit_filters(permits, { query: "", from: "2026-10-04", to: "2026-10-05", area: "" });
     expect(result.map((permit) => permit.id)).toEqual(["TC-2026-0001", "TC-2026-0002"]);
   });
 
   it("busca por folio", () => {
-    const result = apply_permit_filters(permits, { query: "0003", from: "", to: "" });
+    const result = apply_permit_filters(permits, { query: "0003", from: "", to: "", area: "" });
     expect(result.map((permit) => permit.id)).toEqual(["TC-2026-0003"]);
   });
 
   it("busca por nombre del solicitante o de un ejecutante, sin importar mayúsculas", () => {
-    expect(apply_permit_filters(permits, { query: "ana ruiz", from: "", to: "" })).toHaveLength(2);
-    expect(apply_permit_filters(permits, { query: "LUIS", from: "", to: "" }).map((permit) => permit.id)).toEqual(["TC-2026-0001"]);
+    expect(apply_permit_filters(permits, { query: "ana ruiz", from: "", to: "", area: "" })).toHaveLength(2);
+    expect(apply_permit_filters(permits, { query: "LUIS", from: "", to: "", area: "" }).map((permit) => permit.id)).toEqual(["TC-2026-0001"]);
   });
 
   it("combina búsqueda y fechas", () => {
-    const result = apply_permit_filters(permits, { query: "ana", from: "2026-10-05", to: "2026-10-05" });
+    const result = apply_permit_filters(permits, { query: "ana", from: "2026-10-05", to: "2026-10-05", area: "" });
     expect(result).toHaveLength(0);
+  });
+  it("filtra por área (departamento)", () => {
+    const with_area = (permit: WorkPermit | undefined, departmentId: number): WorkPermit => ({ ...(permit as WorkPermit), area: { departmentId } as WorkPermit["area"] });
+    const list = [with_area(permits[0], 1), with_area(permits[1], 2), permits[2] as WorkPermit];
+    const result = apply_permit_filters(list, { query: "", from: "", to: "", area: "2" });
+    expect(result.map((permit) => permit.id)).toEqual(["TC-2026-0002"]);
   });
 });

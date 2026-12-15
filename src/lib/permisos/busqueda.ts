@@ -14,6 +14,8 @@ export interface PermitFilters {
   from: string;
   /** Fecha final YYYY-MM-DD; vacío = sin límite. */
   to: string;
+  /** Id del departamento (área) del permiso; vacío = todas. Solo lo usan los listados que lo ofrecen (JSA). */
+  area: string;
 }
 
 const isoDatePattern = /^\d{4}-\d{2}-\d{2}$/;
@@ -42,6 +44,7 @@ export function parse_permit_filters(params: PermitSearchParams): PermitFilters 
     query: read_param(params, "q") ?? "",
     from: read_date(params, "desde", today),
     to: read_date(params, "hasta", today),
+    area: read_param(params, "area") ?? "",
   };
 }
 
@@ -57,6 +60,7 @@ export function apply_permit_filters(permits: WorkPermit[], filters: PermitFilte
     const date = get_permit_date(permit);
     if (filters.from && date < filters.from) return false;
     if (filters.to && date > filters.to) return false;
+    if (filters.area && String(permit.area?.departmentId ?? "") !== filters.area) return false;
     if (!query) return true;
 
     const searchable = [

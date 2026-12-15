@@ -30,6 +30,8 @@ interface PermitListViewProps {
   emptyText?: string;
   /** Tarjeta "Cerrados" del resumen; se oculta en tipos de permiso que no tienen estado cerrado (p. ej. JSA). */
   showClosed?: boolean;
+  /** Si se indica, el filtro ofrece elegir un área (departamento). */
+  areaOptions?: { id: number; name: string }[];
 }
 
 /**
@@ -47,6 +49,7 @@ export async function PermitListView({
   columns,
   emptyText,
   showClosed = true,
+  areaOptions,
 }: PermitListViewProps) {
   const t = await get_translator();
   const pending = permits.filter((permit) => permit.status === "submitted").length;
@@ -83,7 +86,7 @@ export async function PermitListView({
         }
       />
 
-      <PermitFilters filters={filters} />
+      <PermitFilters filters={filters} areaOptions={areaOptions} />
 
       <ul className={`mb-6 grid gap-3 ${showClosed ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1 sm:grid-cols-3"}`}>
         {summary.map((item) => (

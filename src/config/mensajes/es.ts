@@ -163,6 +163,8 @@ export const es = {
     filters: {
       search: "Buscar por folio o nombre",
       searchPlaceholder: "Ej. TC-2026-0001 o Juan Pérez",
+      area: "Área",
+      areaAll: "Todas las áreas",
       from: "Desde",
       to: "Hasta",
       submit: "Filtrar",

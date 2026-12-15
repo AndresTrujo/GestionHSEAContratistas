@@ -33,6 +33,7 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
       permits={permits}
       emptyText={t("jsa.empty")}
       showClosed={false}
+      areaOptions={departments.filter((department) => department.active).map((department) => ({ id: department.id, name: department.name }))}
       columns={[
         { header: t("jsa.columns.date"), render: (permit) => String(permit.fields.date) },
         { header: t("jsa.columns.job"), render: (permit) => String(permit.fields.jobName) },
