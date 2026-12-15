@@ -377,18 +377,11 @@ export default async function ConfinedPermitDetailPage({
         <div className="mb-6">
           <SectionCard title={t("confined.detail.addedExecutorsTitle")}>
             <p className="mb-3 text-sm text-neutral-dark">{t("confined.detail.addedExecutorsDescription")}</p>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <ul className="list-inside list-disc space-y-1 text-sm">
               {addedExecutorPositions.map((position) => (
-                <SignatureBox
-                  key={position}
-                  action={sign_confined_permit}
-                  permit={permit}
-                  signatureKey={`executor_participant_${position}`}
-                  label={String(permit.fields[`executor${position}`] ?? t("confined.detail.executorFallback", { position }))}
-                  canSign
-                />
+                <li key={position}>{String(permit.fields[`executor${position}`] ?? t("confined.detail.executorFallback", { position }))}</li>
               ))}
-            </div>
+            </ul>
           </SectionCard>
         </div>
       )}

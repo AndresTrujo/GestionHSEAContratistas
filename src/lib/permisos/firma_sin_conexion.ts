@@ -53,7 +53,7 @@ export async function sign_permit_offline(
   const authorCollects = is_self_approved(permit) && actor.actorType === "EMPLEADO" && is_permit_author(permit, actor.actorId);
   const isExecutorKey =
     position > 0 &&
-    (authorCollects || Boolean(permit.fields[`executorAddedAt_${position}`])) &&
+    authorCollects &&
     Boolean(String(permit.fields[`executor${position}`] ?? "").trim()) &&
     !permit.fields[`executorRemovedAt_${position}`];
   const verificationCount = permit.permitTypeSlug === heightsSlug ? heightsVerificationCount : permit.permitTypeSlug === hotWorkSlug ? hotWorkVerificationCount : 0;

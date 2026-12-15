@@ -309,9 +309,9 @@ export const permisosAlturasCalientesEs = {
       "Solo se pueden elegir colaboradores con semáforo verde y con este tipo de trabajo declarado (su DC-3 aprobado).",
     currentTitle: "Ejecutantes actuales (se conservan)",
     currentHint: "Los ejecutantes actuales y sus firmas no se modificarán. Agrega únicamente personas nuevas.",
-    addedTitle: "Firma de ejecutantes agregados",
+    addedTitle: "Ejecutantes agregados",
     addedDescription:
-      "Estas personas se incorporaron después de crear el permiso. Solo ellas tienen una firma individual pendiente; las firmas anteriores se conservan.",
+      "Estas personas se incorporaron después de crear el permiso. Se listan solo como referencia; no requieren firma.",
     contractor: {
       provider: "Proveedor (compañía)",
       chooseProvider: "Elige un proveedor",
@@ -642,9 +642,9 @@ export const permisosAlturasCalientesEn: typeof permisosAlturasCalientesEs = {
       "Only workers with a green status and with this type of work declared (their DC-3 approved) can be chosen.",
     currentTitle: "Current executors (kept)",
     currentHint: "Current executors and their signatures will not change. Add only new people.",
-    addedTitle: "Signatures of added executors",
+    addedTitle: "Added executors",
     addedDescription:
-      "These people joined after the permit was created. Only they have an individual signature pending; earlier signatures are kept.",
+      "These people joined after the permit was created. They are listed for reference only; no signature is required.",
     contractor: {
       provider: "Provider (company)",
       chooseProvider: "Choose a provider",

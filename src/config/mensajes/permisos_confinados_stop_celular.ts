@@ -190,9 +190,9 @@ export const permisosConfinadosStopCelularEs = {
       checklistTitle: "Lista de verificación",
       otherValue: "Otro: {value}",
       ventilation: "Tiempo de ventilación: {time} · Cambios de aire por hora: {changes}",
-      addedExecutorsTitle: "Firma de ejecutantes agregados",
+      addedExecutorsTitle: "Ejecutantes agregados",
       addedExecutorsDescription:
-        "Estas personas se incorporaron después de crear el permiso. Solo ellas tienen una firma individual pendiente; las firmas anteriores se conservan.",
+        "Estas personas se incorporaron después de crear el permiso. Se listan solo como referencia; no requieren firma.",
       executorFallback: "Ejecutante {position}",
       entryTitle: "Autorización de entrada",
       closingTitle: "Conclusión del trabajo",
@@ -578,9 +578,9 @@ export const permisosConfinadosStopCelularEn: typeof permisosConfinadosStopCelul
       checklistTitle: "Checklist",
       otherValue: "Other: {value}",
       ventilation: "Ventilation time: {time} · Air changes per hour: {changes}",
-      addedExecutorsTitle: "Signatures of added executors",
+      addedExecutorsTitle: "Added executors",
       addedExecutorsDescription:
-        "These people joined after the permit was created. Only they have an individual signature pending; earlier signatures are kept.",
+        "These people joined after the permit was created. They are listed for reference only; no signature is required.",
       executorFallback: "Executor {position}",
       entryTitle: "Entry authorization",
       closingTitle: "Work completion",
