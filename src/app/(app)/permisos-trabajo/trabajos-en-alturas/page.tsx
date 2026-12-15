@@ -1,5 +1,6 @@
+import { render_signature_status } from "@/components/permisos/EstatusFirmas";
 import { PermitListView } from "@/components/permisos/PermitListView";
-import { heightsSlug } from "@/config/trabajos_alturas";
+import { heightsApprovalSignatures, heightsSlug } from "@/config/trabajos_alturas";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
@@ -29,6 +30,7 @@ export default async function HeightsPermitsPage({ searchParams }: PermitListPag
         { header: t("heights.columns.date"), render: (permit) => String(permit.fields.date) },
         { header: t("heights.columns.workArea"), render: (permit) => String(permit.fields.workArea) },
         { header: t("heights.columns.department"), render: (permit) => String(permit.fields.department) },
+        { header: t("permits.list.signatures"), render: (permit) => render_signature_status(permit, heightsApprovalSignatures, (key) => t(`heights.approvals.${key}`), t("permits.list.signaturesComplete")) },
       ]}
     />
   );

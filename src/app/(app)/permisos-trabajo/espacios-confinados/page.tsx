@@ -1,5 +1,6 @@
+import { render_signature_status } from "@/components/permisos/EstatusFirmas";
 import { PermitListView } from "@/components/permisos/PermitListView";
-import { confinedSlug } from "@/config/espacios_confinados";
+import { confinedApprovalSignatures, confinedSlug } from "@/config/espacios_confinados";
 import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
@@ -30,6 +31,7 @@ export default async function ConfinedPermitsPage({ searchParams }: PermitListPa
         { header: t("confined.columns.space"), render: (permit) => `${String(permit.fields.spaceNumber)} · ${String(permit.fields.location)}` },
         { header: t("confined.columns.type"), render: (permit) => t("confined.riskTypeValue", { type: String(permit.fields.riskType) }) },
         { header: t("confined.columns.company"), render: (permit) => String(permit.fields.company) },
+        { header: t("permits.list.signatures"), render: (permit) => render_signature_status(permit, confinedApprovalSignatures, (key) => t(`confined.signatures.${key}`), t("permits.list.signaturesComplete")) },
       ]}
     />
   );
