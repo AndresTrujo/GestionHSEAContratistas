@@ -43,6 +43,9 @@ export function find_offline_certification_issues(
   if (!provider) return [];
 
   const captureDay = capturedAt.slice(0, 10);
+  const workDay = String(formData.get("date") ?? "");
+  // JSA con fecha pasada: cuenta la vigencia del día del trabajo, no la de hoy.
+  const referenceDay = /^\d{4}-\d{2}-\d{2}$/.test(workDay) && workDay < captureDay ? workDay : captureDay;
   const rawCount = Number(String(formData.get("participantCount") ?? ""));
   const participantCount = Number.isInteger(rawCount) && rawCount >= jsaMaxParticipants && rawCount <= 100 ? rawCount : jsaMaxParticipants;
   const issues: OfflineCertificationIssue[] = [];
@@ -59,8 +62,9 @@ export function find_offline_certification_issues(
       const type = documentTypes.find((item) => item.workTypeCode === workType);
       if (!type) continue;
       const requirement = member.certifications.find((item) => item.documentTypeCode === type.code);
-      const expired = requirement?.validUntil != null && requirement.validUntil < captureDay;
+      const expired = requirement?.validUntil != null && requirement.validUntil < referenceDay;
       if (requirement?.status === "APROBADO" && !expired) continue;
+      if (requirement?.status === "VENCIDO" && requirement.validUntil != null && !expired) continue;
       if (!member.workTypes.includes(workType) && !requirement) {
         missing.push(`${type.label}: el trabajo no está declarado en su perfil`);
         continue;

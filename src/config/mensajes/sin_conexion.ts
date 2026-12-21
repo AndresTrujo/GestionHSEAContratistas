@@ -141,7 +141,7 @@ export const sinConexionEs = {
       badge: "Sin conexión",
       legend:
         "Capturado sin conexión el {captured} · Firmado en el dispositivo de {employee} · Sincronizado el {synced}. Folio provisional: {folio}.",
-      certificationChanged: "Las certificaciones de un participante cambiaron después de la captura; se validaron a la fecha de captura.",
+      certificationChanged: "Las certificaciones de un participante cambiaron después de la captura; se validaron a la fecha de captura (o a la del trabajo, si se registró con fecha pasada).",
     },
     operate: {
       title: "Operación del permiso",
@@ -342,7 +342,7 @@ export const sinConexionEn: typeof sinConexionEs = {
       badge: "Offline",
       legend:
         "Captured offline on {captured} · Signed on {employee}'s device · Synced on {synced}. Provisional folio: {folio}.",
-      certificationChanged: "A participant's certifications changed after the capture; they were validated as of the capture date.",
+      certificationChanged: "A participant's certifications changed after the capture; they were validated as of the capture date (or the work date, if it was registered with a past date).",
     },
     operate: {
       title: "Permit operation",

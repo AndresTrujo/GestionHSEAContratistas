@@ -40,7 +40,11 @@ function signed_instant(signature: { signedAt: string; capturedAt?: string }): s
 /** Vigencia a la hora del evento: desde la última firma de autorización (hora de captura) por N horas. */
 export function is_valid_at(permit: WorkPermit, instant: string): boolean {
   const at = new Date(instant).getTime();
-  if (permit.permitTypeSlug === heightsSlug) return permit.fields.date === get_date_mx(new Date(instant));
+  if (permit.permitTypeSlug === heightsSlug) {
+    if (permit.fields.date === get_date_mx(new Date(instant))) return true;
+    // Registro atrasado sin conexión (capturado después del día del trabajo): sus firmas se recaban después.
+    return permit.offline !== undefined && String(permit.fields.date) < get_date_mx(new Date(permit.offline.capturedAt));
+  }
   const approvals: readonly { key: string }[] =
     permit.permitTypeSlug === hotWorkSlug ? get_hot_work_approval_signatures(permit) : permit.permitTypeSlug === confinedSlug ? confinedApprovalSignatures : [];
   const hours = permit.permitTypeSlug === hotWorkSlug ? hotWorkValidityHours : confinedValidityHours;
