@@ -30,7 +30,10 @@ export async function find_jsa_certification_issues(
   options: { capturedAt?: string; trace?: { relaxed: boolean } } = {},
 ): Promise<CertificationIssue[]> {
   // Captura sin conexión (D10): un DC-3 vencido hoy pero vigente el día de la captura cuenta como válido.
+  // Si el JSA se registra con fecha pasada, cuenta la vigencia del día del trabajo.
   const captureDay = options.capturedAt?.slice(0, 10) ?? null;
+  const workDay = String(formData.get("date") ?? "");
+  const referenceDay = captureDay && /^\d{4}-\d{2}-\d{2}$/.test(workDay) && workDay < captureDay ? workDay : captureDay;
   const required: WorkTypeCode[] = [];
   for (const question of jsaPermitQuestions) {
     const workType = jsaPermitWorkTypes[question.field];
@@ -64,7 +67,7 @@ export async function find_jsa_certification_issues(
       if (!type) continue;
       const requirement = requirements.find((item) => item.documentTypeCode === type.code);
       if (requirement?.status === "APROBADO") continue;
-      if (captureDay && requirement?.status === "VENCIDO" && requirement.validUntil !== null && requirement.validUntil >= captureDay) {
+      if (referenceDay && requirement?.status === "VENCIDO" && requirement.validUntil !== null && requirement.validUntil >= referenceDay) {
         if (options.trace) options.trace.relaxed = true;
         continue;
       }

@@ -9,7 +9,7 @@ import {
 import { fieldServiceRoleCode } from "@/config/permisos";
 import type { WorkPermit } from "@/domain/permisos";
 import { get_repositories } from "@/lib/data/proveedor_datos";
-import { get_year_mx } from "@/lib/data/identidad";
+import { get_date_mx, get_year_mx } from "@/lib/data/identidad";
 import { notify_permit_created, notify_permit_signed } from "@/lib/notificaciones/avisos";
 import { can_access_permit, can_sign_key, type PermitActor } from "./actor";
 import { read_permit_area } from "./area";
@@ -58,7 +58,9 @@ export async function create_jsa_record(
   if (certificationIssues.length > 0) return { ok: false, errorCode: "certifications" };
   if (certificationTrace.relaxed) fields.certificationChangedAfterCapture = true;
 
-  const participants = await read_jsa_participants(formData, actor, jsaMaxParticipants);
+  const workDay = String(fields.date ?? "");
+  const pastWorkDay = offline && workDay && workDay < get_date_mx(new Date(offline.capturedAt)) ? workDay : null;
+  const participants = await read_jsa_participants(formData, actor, jsaMaxParticipants, pastWorkDay);
   if (!participants.ok) return { ok: false, errorCode: participants.errorCode };
   for (const row of participants.rows) {
     fields[`participant${row.position}Name`] = row.name;
