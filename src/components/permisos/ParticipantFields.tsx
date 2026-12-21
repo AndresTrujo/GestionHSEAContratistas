@@ -18,10 +18,12 @@ interface ParticipantFieldsProps {
   search_employees?: (query: string) => Promise<TfsEmployeeOption[]>;
   /** Permite capturar un participante a mano (nombre, puesto y compañía) cuando no está registrado en la plataforma. */
   allowManual?: boolean;
+  /** Fecha pasada del trabajo: permite elegir a quien estaba en verde ese día. */
+  pastWorkDay?: string | null;
 }
 
 /** Muestra seis participantes inicialmente y agrega dos espacios al completar todos los visibles. */
-export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false, search_employees, allowManual = false }: ParticipantFieldsProps) {
+export function ParticipantFields({ options, maxParticipants, startPosition = 0, initialProviderId = null, requireParticipant = true, canRemoveParticipants = false, search_employees, allowManual = false, pastWorkDay = null }: ParticipantFieldsProps) {
   const t = useTranslations("permits.participants");
   const o = useTranslations("offline.form");
   const initialProvider = options.fixedProviderId === null ? (initialProviderId ?? "") : String(options.fixedProviderId);
@@ -35,6 +37,11 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
   const activePositions = Array.from({ length: visibleCount }, (_, index) => startPosition + index + 1).filter((position) => !removed[position]);
   // En el alta debe quedar al menos un participante; al editar se pueden quitar todos los espacios nuevos.
   const canRemove = !requireParticipant || activePositions.length > 1;
+
+  function can_choose(member: (typeof options.providers)[number]["staff"][number]): boolean {
+    if (member.semaphore === "VERDE") return true;
+    return pastWorkDay !== null && Boolean(member.greenUntil) && pastWorkDay <= String(member.greenUntil);
+  }
 
   function update_position(position: number, value: string) {
     const next = { ...filled, [position]: Boolean(value) };
@@ -101,12 +108,12 @@ export function ParticipantFields({ options, maxParticipants, startPosition = 0,
                       <input name={`participant${position}Company`} defaultValue={provider?.name ?? ""} placeholder={o("manualCompany")} aria-label={o("manualCompany")} className={inputClass} />
                     </div>
                   ) : provider ? (
-                    <select id={`participante-${position}`} name={`participantStaff${position}`} defaultValue="" required={isRequired} onChange={(event) => update_position(position, event.target.value)} className={inputClass}>
+                    <select key={pastWorkDay ?? "today"} id={`participante-${position}`} name={`participantStaff${position}`} defaultValue="" required={isRequired} onChange={(event) => update_position(position, event.target.value)} className={inputClass}>
                       <option value="">{t("chooseWorker", { provider: provider.name })}</option>
                       {provider.staff.map((member) => (
-                        <option key={member.id} value={member.id} disabled={member.semaphore !== "VERDE"}>
+                        <option key={member.id} value={member.id} disabled={!can_choose(member)}>
                           {member.name}
-                          {member.semaphore !== "VERDE" ? ` — ${t("semaphore", { color: member.semaphore ?? "none" })}` : ""}
+                          {!can_choose(member) ? ` — ${t("semaphore", { color: member.semaphore ?? "none" })}` : ""}
                         </option>
                       ))}
                     </select>

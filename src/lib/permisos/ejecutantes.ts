@@ -1,5 +1,6 @@
 import { es } from "@/config/mensajes/es";
 import type { ActorIdentity } from "@/domain/acceso";
+import { resolve_green_until } from "@/lib/data/semaforo";
 import type { ParticipantRef, Semaphore } from "@/domain/contratistas";
 import { workTypes, type WorkTypeCode } from "@/config/documentos_contratista";
 import { is_permit_author, is_self_approved } from "@/config/tipos_permiso";
@@ -12,6 +13,8 @@ export interface ExecutorOption {
   name: string;
   semaphore: Semaphore | null;
   workTypes: WorkTypeCode[];
+  /** Solo en el paquete sin conexión: ver `resolve_green_until`. */
+  greenUntil?: string | null;
 }
 
 export interface ExecutorProviderOption {
@@ -261,6 +264,8 @@ export async function read_jsa_participants(
   formData: FormData,
   actor: PermitActor,
   maxParticipants: number,
+  /** Día del trabajo de un JSA atrasado capturado sin conexión: el semáforo verde se exige a esa fecha. */
+  pastWorkDay: string | null = null,
 ): Promise<ReadJsaParticipants | { ok: false; errorCode: string }> {
   const rawProvider = actor.providerId ?? (read_field(formData, "providerId") || null);
   maxParticipants = read_dynamic_count(formData, "participantCount", maxParticipants);
@@ -291,8 +296,10 @@ export async function read_jsa_participants(
       if (!member || usedStaff.has(member.id)) return { ok: false, errorCode: "participant_invalid" };
       const semaphore = semaphores.find(
         (item) => item.subject.kind === "EMPLEADO_PROVEEDOR" && item.subject.providerEmployeeId === member.id,
-      )?.semaphore;
-      if (semaphore !== "VERDE") return { ok: false, errorCode: "participant_not_green" };
+      );
+      const greenUntil = pastWorkDay && semaphore ? resolve_green_until(semaphore.requirements) : null;
+      const wasGreen = pastWorkDay !== null && greenUntil !== null && pastWorkDay <= greenUntil;
+      if (semaphore?.semaphore !== "VERDE" && !wasGreen) return { ok: false, errorCode: "participant_not_green" };
       usedStaff.add(member.id);
       rows.push({
         position,

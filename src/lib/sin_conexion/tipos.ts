@@ -26,6 +26,8 @@ export interface OfflineProviderStaff {
   semaphore: Semaphore | null;
   workTypes: WorkTypeCode[];
   certifications: OfflineCertification[];
+  /** Último día en verde de quien hoy no lo está por documentos vencidos (JSA con fecha pasada). */
+  greenUntil?: string | null;
 }
 
 export interface OfflineProvider {

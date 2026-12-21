@@ -55,6 +55,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
   const [issues, set_issues] = useState<OfflineCertificationIssue[]>([]);
   const [saving, set_saving] = useState(false);
   const submittingRef = useRef(false);
+  const [workDay, set_work_day] = useState(() => String(initialEntries?.find(([name]) => name === "date")?.[1] ?? ""));
 
   const initial = useMemo(() => {
     if (!initialEntries) return null;
@@ -87,6 +88,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
           name: member.name,
           semaphore: member.semaphore,
           workTypes: member.workTypes,
+          greenUntil: member.greenUntil,
         })),
       })),
     }),
@@ -146,7 +148,15 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
     <>
       <PageHeader title={o("title")} subtitle={o("subtitle")} />
       {error && <FormAlert>{error}</FormAlert>}
-      <form onSubmit={handle_submit} className="space-y-6" aria-busy={saving}>
+      <form
+        onSubmit={handle_submit}
+        onChange={(event) => {
+          const field = event.target as unknown as HTMLInputElement;
+          if (field.name === "date") set_work_day(field.value);
+        }}
+        className="space-y-6"
+        aria-busy={saving}
+      >
         <JsaRiskGate>
           <SectionCard step={1} title={t("form.generalTitle")} description={t("form.generalDescription")}>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -177,7 +187,7 @@ export function OfflineJsaForm({ offlinePackage, initialEntries = null, on_save,
 
           <SectionCard step={6} title={t("form.participantsTitle")} description={t("form.participantsDescription")}>
             {initial && <p className="mb-3 text-sm font-bold text-brand-navy">{o("participantsEditHint")}</p>}
-            <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} allowManual />
+            <ParticipantFields options={executorOptions} maxParticipants={jsaMaxParticipants} search_employees={search_employees} allowManual pastWorkDay={workDay && workDay < day ? workDay : null} />
           </SectionCard>
 
           <JsaSubmitButton disabled={saving} className={`${primaryButtonClass} px-8`}>

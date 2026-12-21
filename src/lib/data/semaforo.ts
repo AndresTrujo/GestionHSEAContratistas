@@ -40,6 +40,21 @@ export function resolve_document_status(
   return "EN_REVISION";
 }
 
+/**
+ * Para un JSA con fecha pasada: último día en que alguien que hoy está en ROJO solo por documentos vencidos
+ * seguía en VERDE. `null` si le falta, le rechazaron, le revocaron o tiene en revisión algún requisito.
+ */
+export function resolve_green_until(
+  requirements: readonly { status: RequirementStatus; validUntil: string | null }[],
+): string | null {
+  const expired: string[] = [];
+  for (const { status, validUntil } of requirements) {
+    if (status === "VENCIDO" && validUntil !== null) expired.push(validUntil);
+    else if (status !== "APROBADO") return null;
+  }
+  return expired.sort()[0] ?? null;
+}
+
 export function compute_semaphore(
   statuses: RequirementStatus[],
   providerStatus: ProviderStatus,
