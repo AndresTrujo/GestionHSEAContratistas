@@ -4,7 +4,7 @@ import { get_repositories } from "@/lib/data/proveedor_datos";
 import type { Session } from "@/lib/auth/sesion";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 import { can_access_permit, get_actor_from_session, type PermitActor } from "@/lib/permisos/actor";
-import { resolve_signature_recipients } from "./destinatarios";
+import { create_single_actor_sources, resolve_signature_recipients } from "./destinatarios";
 
 /** Una firma que la persona puede registrar ahora en un permiso. */
 export interface PendingSignature {
@@ -25,10 +25,11 @@ export async function list_pending_signatures(actor: PermitActor): Promise<Pendi
   });
 
   const pending: PendingSignature[] = [];
+  const sources = create_single_actor_sources(actor.actorId);
   for (const permit of permits) {
     if (permit.fields.deletedAt || !can_access_permit(actor, permit)) continue;
     for (const signature of get_next_signatures(permit)) {
-      const recipients = await resolve_signature_recipients(permit, signature, [], false);
+      const recipients = await resolve_signature_recipients(permit, signature, [], false, sources);
       if (recipients.some((recipient) => recipient.id === actor.actorId)) pending.push({ permit, signature });
     }
   }
