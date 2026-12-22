@@ -8,7 +8,7 @@ import {
 import type { NotificationLogEntry } from "@/domain/notificaciones";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { log_server_event } from "@/lib/registro/registro_servidor";
-import { resolve_signature_recipients } from "./destinatarios";
+import { create_recipient_sources, resolve_signature_recipients } from "./destinatarios";
 import { get_vapid_config, send_push } from "./envio";
 import { describe_permit, name_signature } from "./textos";
 import { decide_reminder, is_within_reminder_window } from "./reglas";
@@ -43,6 +43,7 @@ export async function run_reminder_tick(now: Date = new Date()): Promise<number>
   });
 
   let sent = 0;
+  const sources = create_recipient_sources();
   for (const permit of permits) {
     const pending = get_next_signatures(permit);
     if (pending.length === 0) continue;
@@ -53,7 +54,7 @@ export async function run_reminder_tick(now: Date = new Date()): Promise<number>
       const entries = log.filter((entry) => entry.signatureKey === signature.key);
       if (entries.length === 0) continue;
       // Solo a quienes siguen pudiendo firmar (no perdieron el rol ni firmaron otro paso).
-      const recipients = await resolve_signature_recipients(permit, signature);
+      const recipients = await resolve_signature_recipients(permit, signature, [], true, sources);
       for (const recipient of recipients) {
         const own: NotificationLogEntry[] = entries.filter(
           (entry) => entry.recipient.kind === recipient.kind && entry.recipient.id === recipient.id,

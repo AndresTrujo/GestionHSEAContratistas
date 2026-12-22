@@ -5,6 +5,7 @@ import type { ExpectedSignature } from "@/config/notificaciones";
 import type { RoleScope } from "@/domain/acceso";
 import type { NotificationRecipient } from "@/domain/notificaciones";
 import type { PermitArea } from "@/domain/organizacion";
+import type { PermitParticipant } from "@/domain/contratistas";
 import type { SignerRole, WorkPermit } from "@/domain/permisos";
 import { does_scope_cover_area } from "@/lib/data/alcance";
 import { get_repositories } from "@/lib/data/proveedor_datos";
@@ -25,6 +26,67 @@ function text_field(permit: WorkPermit, name: string): string {
 /** Qué tan específico es un alcance: el subdepartamento es más específico que el departamento, y así hasta GLOBAL. */
 const scopeSpecificity: Record<RoleScope, number> = { SUBDEPARTAMENTO: 3, DEPARTAMENTO: 2, LINEA_MANDO: 1, GLOBAL: 0 };
 
+/** Consultas simultáneas como máximo, para no acaparar el pool de conexiones. */
+const queryBatchSize = 4;
+
+async function map_in_batches<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
+  const results: R[] = [];
+  for (let start = 0; start < items.length; start += queryBatchSize) {
+    results.push(...(await Promise.all(items.slice(start, start + queryBatchSize).map(work))));
+  }
+  return results;
+}
+
+/** Reutiliza el resultado de la misma consulta mientras viva el mapa (una vista o una vuelta de recordatorios). */
+function memoize<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
+  let result = cache.get(key);
+  if (!result) {
+    result = load();
+    cache.set(key, result);
+  }
+  return result;
+}
+
+/** Consultas que se repiten entre permisos y firmas al resolver destinatarios. */
+export interface RecipientSources {
+  /** Números de empleado activos autorizados a firmar el rol en el área. */
+  list_eligible: (role: SignerRole, area: PermitArea, narrowScope: boolean) => Promise<string[]>;
+  list_participants: (permitId: string) => Promise<PermitParticipant[]>;
+}
+
+export function create_recipient_sources(): RecipientSources {
+  const eligibleCache = new Map<string, Promise<string[]>>();
+  const participantsCache = new Map<string, Promise<PermitParticipant[]>>();
+  return {
+    list_eligible: (role, area, narrowScope) =>
+      memoize(eligibleCache, `${role}|${area.departmentId}|${area.subdepartmentId}|${narrowScope}`, async () => {
+        const eligible = await get_repositories().access.list_eligible_signers(role, area);
+        const active = (eligible ?? []).filter((item) => item.active).map((item) => item.employeeNumber);
+        return narrowScope ? keep_most_specific_scope(active, role, area) : active;
+      }),
+    list_participants: (permitId) =>
+      memoize(participantsCache, permitId, () => get_repositories().participants.list_by_permit(permitId)),
+  };
+}
+
+/**
+ * Para saber qué puede firmar una sola persona: en lugar de traer a todos los autorizados, pregunta solo por
+ * ella. No sirve para enviar avisos.
+ */
+export function create_single_actor_sources(actorId: string): RecipientSources {
+  const allowedCache = new Map<string, Promise<string[]>>();
+  return {
+    ...create_recipient_sources(),
+    list_eligible: (role, area) =>
+      memoize(allowedCache, `${role}|${area.departmentId}|${area.subdepartmentId}`, async () => {
+        const permission = get_required_permission(role);
+        // Los usuarios de proveedor (`P-<id>`) no tienen roles de empleado.
+        if (!permission || actorId.startsWith("P-")) return [];
+        return (await get_repositories().access.has_permission(actorId, permission, area)) ? [actorId] : [];
+      }),
+  };
+}
+
 /**
  * De los empleados autorizados a firmar el rol en el área, deja solo a quienes lo tienen con el alcance más
  * específico: si hay encargados del departamento (o subdepartamento) del permiso, no se avisa a quien lo
@@ -38,15 +100,13 @@ async function keep_most_specific_scope(employeeNumbers: string[], role: SignerR
   const grantingRoleIds = new Set(roles.filter((item) => item.active && item.permissions.includes(permission)).map((item) => item.id));
   const commandLineOfArea = departments.find((department) => department.id === area.departmentId)?.commandLineId ?? null;
 
-  const levels = await Promise.all(
-    employeeNumbers.map(async (employeeNumber) => {
-      const assignments = await access.list_assignments_by_employee(employeeNumber, { onlyCurrent: true });
-      const level = assignments
-        .filter((item) => grantingRoleIds.has(item.roleId) && does_scope_cover_area(item.scope, item, area, commandLineOfArea))
-        .reduce((best, item) => Math.max(best, scopeSpecificity[item.scope]), -1);
-      return { employeeNumber, level };
-    }),
-  );
+  const levels = await map_in_batches(employeeNumbers, async (employeeNumber) => {
+    const assignments = await access.list_assignments_by_employee(employeeNumber, { onlyCurrent: true });
+    const level = assignments
+      .filter((item) => grantingRoleIds.has(item.roleId) && does_scope_cover_area(item.scope, item, area, commandLineOfArea))
+      .reduce((best, item) => Math.max(best, scopeSpecificity[item.scope]), -1);
+    return { employeeNumber, level };
+  });
   const bestLevel = Math.max(...levels.map((item) => item.level));
   return levels.filter((item) => item.level === bestLevel).map((item) => item.employeeNumber);
 }
@@ -79,10 +139,15 @@ export function get_provider_requester(permit: WorkPermit): NotificationRecipien
  *  - JSA que autoriza Field Service: el responsable del trabajo es quien lo elaboró.
  * Los roles sin permiso ni persona nombrada (vigía, etc.) no tienen a quién avisar.
  */
-async function resolve_recipients(permit: WorkPermit, key: string, narrowScope: boolean): Promise<NotificationRecipient[]> {
+async function resolve_recipients(
+  permit: WorkPermit,
+  key: string,
+  narrowScope: boolean,
+  sources: RecipientSources,
+): Promise<NotificationRecipient[]> {
   if (key.startsWith("participant_")) {
     const position = Number(key.replace("participant_", ""));
-    const linked = (await get_repositories().participants.list_by_permit(permit.id)).find(
+    const linked = (await sources.list_participants(permit.id)).find(
       (item) => item.role === "participant" && item.position === position,
     );
     return linked?.participant.kind === "EMPLEADO" ? [employee(linked.participant.employeeNumber)] : [];
@@ -101,9 +166,7 @@ async function resolve_recipients(permit: WorkPermit, key: string, narrowScope: 
     if (requester) recipients.push(requester);
   }
   if (is_signer_role(key) && permit.area) {
-    const eligible = await get_repositories().access.list_eligible_signers(key, permit.area);
-    const active = (eligible ?? []).filter((item) => item.active).map((item) => item.employeeNumber);
-    const selected = narrowScope ? await keep_most_specific_scope(active, key, permit.area) : active;
+    const selected = await sources.list_eligible(key, permit.area, narrowScope);
     recipients.push(...selected.map(employee));
   }
   return recipients;
@@ -120,11 +183,12 @@ export async function resolve_signature_recipients(
   signature: ExpectedSignature,
   excludeIds: string[] = [],
   narrowScope = true,
+  sources: RecipientSources = create_recipient_sources(),
 ): Promise<NotificationRecipient[]> {
   // Quien elaboró un JSA de Field Service suele haber firmado ya como participante y aun así le toca autorizarlo.
   const alreadySigned = new Set(
     is_self_approval_signature(permit, signature.key) ? [] : permit.signatures.map((item) => item.employeeNumber),
   );
-  const unique = new Map((await resolve_recipients(permit, signature.key, narrowScope)).map((item) => [item.id, item]));
+  const unique = new Map((await resolve_recipients(permit, signature.key, narrowScope, sources)).map((item) => [item.id, item]));
   return [...unique.values()].filter((item) => !alreadySigned.has(item.id) && !excludeIds.includes(item.id));
 }

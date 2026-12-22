@@ -1056,10 +1056,20 @@ export function create_organization_repositories_azure(): OrganizationRepositori
       async list_eligible_signers(role, area) {
         const permission = get_required_permission(role);
         if (!permission) return null;
+        // Misma regla que tiene_permiso(), pero por conjuntos: llamar la función escalar por cada empleado
+        // activo tardaba tanto que agotaba las conexiones del pool.
         const { rows } = await get_db().query<EmployeeRow>(
           `SELECT e.* FROM empleados e
             WHERE e.activo = 1
-              AND dbo.tiene_permiso(e.no_empleado, CAST($1 AS nvarchar(450)), CAST($2 AS int), CAST($3 AS int)) = 1
+              AND e.no_empleado IN (
+                SELECT pe.no_empleado
+                  FROM v_permisos_empleado pe
+                  JOIN departamentos d ON d.id = CAST($2 AS int)
+                 WHERE pe.permiso_codigo = CAST($1 AS nvarchar(450))
+                   AND (pe.alcance = N'GLOBAL'
+                     OR (pe.alcance = N'LINEA_MANDO'     AND pe.linea_mando_id = d.linea_mando_id)
+                     OR (pe.alcance = N'DEPARTAMENTO'    AND pe.departamento_id = CAST($2 AS int))
+                     OR (pe.alcance = N'SUBDEPARTAMENTO' AND pe.subdepartamento_id = CAST($3 AS int))))
             ORDER BY e.apellido_paterno, e.primer_nombre`,
           [permission, area.departmentId, area.subdepartmentId],
         );
