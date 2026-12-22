@@ -1,7 +1,7 @@
 import { notFound } from "next/navigation";
 import { AdminForm } from "@/components/administracion/AdminForm";
 import { cardClass, inputClass } from "@/components/administracion/estilos";
-import { DocumentPanel, type DocumentHistory } from "@/components/contratistas/DocumentPanel";
+import { DocumentPanel } from "@/components/contratistas/DocumentPanel";
 import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
@@ -34,22 +34,8 @@ export default async function EquipmentDocumentsPage({ params }: EquipmentDocume
   const requirements = semaphore?.requirements ?? [];
   const approvedCount = requirements.filter((item) => item.status === "APROBADO").length;
 
-  const history: Record<string, DocumentHistory> = {};
-  await Promise.all(
-    requirements.flatMap((requirement) =>
-      requirement.documentId
-        ? [
-            (async () => {
-              const documentId = requirement.documentId as string;
-              const [versions, reviews] = await Promise.all([
-                repositories.documents.list_versions(documentId),
-                repositories.documents.list_reviews(documentId),
-              ]);
-              history[documentId] = { versions, reviews };
-            })(),
-          ]
-        : [],
-    ),
+  const history = await repositories.documents.list_history_by_documents(
+    requirements.flatMap((requirement) => (requirement.documentId ? [requirement.documentId] : [])),
   );
 
   const canManage = can_manage_provider(session, providerId);

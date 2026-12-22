@@ -3,9 +3,8 @@ import { inputClass, labelClass } from "@/components/administracion/estilos";
 import { find_document_type } from "@/config/documentos_contratista";
 import type { PermissionCode } from "@/config/permisos";
 import type {
-  DocumentReview,
+  DocumentHistory,
   DocumentSubject,
-  DocumentVersion,
   RequirementState,
   RequirementStatus,
 } from "@/domain/contratistas";
@@ -18,11 +17,6 @@ import {
 import { format_date } from "@/lib/administracion/etiquetas";
 import { get_document_type_label } from "@/lib/contratistas/textos";
 import { get_translator } from "@/lib/idioma/idioma";
-
-export interface DocumentHistory {
-  versions: DocumentVersion[];
-  reviews: DocumentReview[];
-}
 
 interface DocumentPanelProps {
   subject: DocumentSubject;

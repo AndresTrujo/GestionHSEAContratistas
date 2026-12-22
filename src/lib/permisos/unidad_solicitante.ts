@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { get_session } from "@/lib/auth/sesion";
+import { find_employee_once } from "@/lib/data/consultas_peticion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 
 /**
@@ -26,9 +27,9 @@ export async function get_current_requester_unit(): Promise<RequesterUnit> {
     return { kind: "COMPANY", value: session.providerName, options: [session.providerName] };
   }
 
-  const { employees, organization } = get_repositories();
+  const { organization } = get_repositories();
   const [employee, departments] = await Promise.all([
-    employees.find_by_number(session.employeeNumber),
+    find_employee_once(session.employeeNumber),
     organization.list_departments(),
   ]);
   const profileDepartment = departments.find((item) => item.id === employee?.departmentId);

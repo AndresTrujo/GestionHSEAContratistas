@@ -692,6 +692,7 @@ CREATE TABLE dbo.registros_ingreso (
 );
 CREATE INDEX idx_ingresos_empleado ON dbo.registros_ingreso(empleado_proveedor_id, ingreso_en DESC);
 CREATE INDEX idx_ingresos_fecha ON dbo.registros_ingreso(ingreso_en DESC);
+CREATE INDEX idx_ingresos_salida ON dbo.registros_ingreso(salida_en) WHERE salida_en IS NOT NULL;
 -- un colaborador no puede tener dos ingresos abiertos a la vez (también ante concurrencia)
 CREATE UNIQUE INDEX uq_ingreso_abierto ON dbo.registros_ingreso(empleado_proveedor_id)
   WHERE salida_en IS NULL AND resultado = N'PERMITIDO';
@@ -778,7 +779,9 @@ CREATE TABLE dbo.firmas_permiso_roles_unicos (
   rol_firma nvarchar(100) NOT NULL REFERENCES dbo.roles_firma(codigo),
   CONSTRAINT PK_firmas_permiso_roles_unicos PRIMARY KEY (permiso_id, rol_firma)
 );
-CREATE INDEX idx_firmas_permiso ON dbo.firmas_permiso(permiso_id);
+-- Cubre los listados (firmas sin el trazo) para no leer la fila completa, que trae la imagen.
+CREATE INDEX idx_firmas_permiso ON dbo.firmas_permiso(permiso_id)
+  INCLUDE (rol_firma, no_empleado, usuario_proveedor_id, firmado_en, nombre_firmante, capturada_en, origen, capturada_por);
 GO
 
 -- Trabajo sin conexión (Fase 5): dispositivos preparados (se revocan, no vencen), entregas del paquete de

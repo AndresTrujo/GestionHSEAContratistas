@@ -45,10 +45,8 @@ export default async function OrganizationPage({ searchParams }: OrganizationPag
 
   // Nombres de quienes ocupan un cargo vigente.
   const holderNumbers = [...new Set(currentPosts.map((post) => post.employeeNumber))];
-  const holders = await Promise.all(holderNumbers.map((number) => repositories.employees.find_by_number(number)));
-  const holderNames = new Map(
-    holders.flatMap((holder) => (holder ? [[holder.employeeNumber, get_employee_full_name(holder)] as const] : [])),
-  );
+  const holders = await repositories.employees.list_by_numbers(holderNumbers);
+  const holderNames = new Map(holders.map((holder) => [holder.employeeNumber, get_employee_full_name(holder)]));
 
   const get_posts_for = (key: "commandLineId" | "departmentId" | "subdepartmentId", id: number): AreaAssignment[] =>
     currentPosts.filter((post) => post[key] === id);

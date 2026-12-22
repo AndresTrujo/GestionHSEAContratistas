@@ -4,10 +4,12 @@ import type {
   ContractorDocument,
   CreateProviderUserInput,
   CreatedProviderUser,
+  DocumentHistory,
   DocumentReview,
   DocumentSubject,
   DocumentVersion,
   EmployeePhoto,
+  EmployeeSemaphoreLevel,
   EntryRecord,
   ImportEmployeesResult,
   NewEmployeePhotoInput,
@@ -118,13 +120,27 @@ export interface ServerLogRepository {
   count_since(level: ServerLogLevel, sinceIso: string): Promise<number>;
 }
 
+export interface PermitListFilter {
+  /** Fecha del permiso YYYY-MM-DD, inclusive (la capturada en el formato o, si no hay, la de creación). */
+  from?: string;
+  /** YYYY-MM-DD, inclusive. */
+  to?: string;
+  departmentId?: number;
+}
+
 export interface WorkPermitRepository {
-  list_by_type(permitTypeSlug: string): Promise<WorkPermit[]>;
-  /** Permisos de esos tipos y estatus modificados desde la fecha ISO dada (sin trazos de firma). */
+  /** Permisos de un tipo (sin trazos de firma). Los listados deben pasar su filtro para no traer todo el historial. */
+  list_by_type(permitTypeSlug: string, filter?: PermitListFilter): Promise<WorkPermit[]>;
+  /** Cuántos permisos hay de ese tipo, incluidos los eliminados (para el folio provisional). */
+  count_by_type(permitTypeSlug: string): Promise<number>;
+  /**
+   * Permisos de esos tipos y estatus (sin trazos de firma). Con `updatedSince`, solo los modificados desde esa fecha
+   * ISO; sin ella, la lista completa puede venir de una copia compartida de unos segundos: no modificarla.
+   */
   list_active(filter: {
     permitTypeSlugs: string[];
     statuses: PermitStatus[];
-    updatedSince: string;
+    updatedSince?: string;
   }): Promise<WorkPermit[]>;
   get_by_id(id: string): Promise<WorkPermit | null>;
   /** Permiso capturado sin conexión con ese UUID del dispositivo (idempotencia de la subida). */
@@ -268,6 +284,11 @@ export interface ProviderEmployeeRepository {
   list_semaphores(providerId: number): Promise<SubjectSemaphore[]>;
   /** Semáforos de varios proveedores con un número fijo de consultas, agrupados por id de proveedor. */
   list_semaphores_by_providers(providerIds: number[]): Promise<Map<number, SubjectSemaphore[]>>;
+  /**
+   * Solo el color del semáforo del personal activo de varios proveedores, sin el detalle de requisitos: es la
+   * consulta ligera para listados, conteos y validaciones de "está en verde".
+   */
+  list_semaphore_levels(providerIds: number[]): Promise<EmployeeSemaphoreLevel[]>;
   /** Registra una fotografía nueva (la anterior se conserva en el historial). Exige pertenecer al proveedor o `contratistas:gestionar`. */
   add_photo(employeeId: number, input: NewEmployeePhotoInput, actor: ActorIdentity): Promise<EmployeePhoto>;
   /** La fotografía vigente (la más reciente; null si no hay o su archivo fue eliminado), sin autorización; quien llama debe validarla. */
@@ -282,6 +303,8 @@ export interface EquipmentRepository {
     providerId: number,
     options?: { includeInactive?: boolean },
   ): Promise<ProviderEquipment[]>;
+  /** Equipos (incluidos los inactivos) de varios proveedores en una sola consulta. */
+  list_equipment_by_providers(providerIds: number[]): Promise<ProviderEquipment[]>;
   add_equipment(
     providerId: number,
     input: NewEquipmentInput,
@@ -293,6 +316,8 @@ export interface EquipmentRepository {
     actor: ActorIdentity,
   ): Promise<ProviderEquipment>;
   get_semaphore(equipmentId: number): Promise<SubjectSemaphore | null>;
+  /** Semáforos con requisitos de todos los equipos activos del proveedor en una sola consulta. */
+  list_semaphores(providerId: number): Promise<SubjectSemaphore[]>;
 }
 
 /**
@@ -308,6 +333,8 @@ export interface ContractorDocumentRepository {
   get_version(versionId: string): Promise<VersionContext | null>;
   list_documents(subject: DocumentSubject): Promise<ContractorDocument[]>;
   list_reviews(documentId: string): Promise<DocumentReview[]>;
+  /** Versiones y revisiones de varios expedientes con un número fijo de consultas, por id de documento. */
+  list_history_by_documents(documentIds: string[]): Promise<Record<string, DocumentHistory>>;
   upload_version(
     input: UploadVersionInput,
     actor: ActorIdentity,
@@ -355,7 +382,14 @@ export interface EntryLogRepository {
    * `from` y `to` son fechas YYYY-MM-DD (hora de Ciudad de México), ambas inclusivas. Sin autorización:
    * quien llama debe validar el permiso.
    */
-  list_history(options?: { providerId?: number; from?: string; to?: string; limit?: number }): Promise<EntryRecord[]>;
+  list_history(options?: {
+    providerId?: number;
+    from?: string;
+    to?: string;
+    /** Instante ISO: solo ingresos con estancia desde entonces (entraron o salieron después, o siguen dentro). */
+    activeSince?: string;
+    limit?: number;
+  }): Promise<EntryRecord[]>;
 }
 
 /** Participantes de un permiso: empleados TFS o colaboradores de proveedor (en VERDE). */
@@ -373,6 +407,8 @@ export interface EmployeeRepository {
   /** Alta manual de un empleado TFS; exige organizacion:administrar y deja auditoría. */
   create_employee(input: NewEmployeeInput, actorEmployeeNumber: string): Promise<Employee>;
   find_by_number(employeeNumber: string): Promise<Employee | null>;
+  /** Varios empleados (activos o no) en una sola consulta; los números que no existen se omiten. */
+  list_by_numbers(employeeNumbers: string[]): Promise<Employee[]>;
   list_by_department(
     departmentId: number,
     options?: { subdepartmentId?: number | null; includeInactive?: boolean },
@@ -427,6 +463,8 @@ export interface AccessRepository {
     employeeNumber: string,
     options?: { onlyCurrent?: boolean },
   ): Promise<RoleAssignment[]>;
+  /** Asignaciones vigentes de varios empleados en una sola consulta; quien llama las agrupa por `employeeNumber`. */
+  list_current_assignments_by_employees(employeeNumbers: string[]): Promise<RoleAssignment[]>;
   assign_role(input: AssignRoleInput, actorEmployeeNumber: string): Promise<RoleAssignment>;
   revoke_role(
     assignmentId: string,
@@ -492,6 +530,8 @@ export interface NotificationRepository {
   mark_subscriptions_used(subscriptionIds: string[], usedAt: string): Promise<void>;
   append_log(entry: Omit<NotificationLogEntry, "id">): Promise<NotificationLogEntry>;
   list_log_by_permit(permitId: string): Promise<NotificationLogEntry[]>;
+  /** Bitácora de varios permisos en una sola consulta; quien llama la agrupa por `permitId`. */
+  list_log_by_permits(permitIds: string[]): Promise<NotificationLogEntry[]>;
   /**
    * Candado por tiempo para tareas programadas: true si esta instancia lo obtuvo (estaba libre o vencido).
    * Con varias instancias evita que dos envíen los mismos recordatorios.

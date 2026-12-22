@@ -11,6 +11,7 @@ import {
   with_transaction,
   type Queryable,
 } from "./conexion";
+import { get_shared_active_permits, invalidate_active_permits } from "./permisos_activos";
 
 type PermitFields = Record<string, string | number | boolean | null>;
 
@@ -188,26 +189,87 @@ function get_folio_prefix(permit: WorkPermit): string {
   return match?.[1]?.toUpperCase() ?? "PT";
 }
 
-/** Listado sin trazos de firma (PNG en base64, pesados): los listados no los muestran. */
-async function list_permits(condition: string, params: unknown[]): Promise<WorkPermit[]> {
-  const { rows } = await get_db().query<PermitRow>(
-    `SELECT p.id, p.tipo_permiso_slug, p.anio, p.consecutivo, p.folio, p.estatus,
+/** Fecha del permiso como texto AAAA-MM-DD: misma regla que `get_permit_date` (fecha_permiso.ts). */
+const permitDateSql = `CASE WHEN JSON_VALUE(p.campos, '$.date') LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+       THEN JSON_VALUE(p.campos, '$.date')
+       ELSE CONVERT(nvarchar(10), CAST(p.creado_en AT TIME ZONE 'Central Standard Time (Mexico)' AS date), 23) END`;
+
+/**
+ * Fila de permiso sin los trazos de firma (PNG en base64): los listados no los muestran. De cada firma se leen solo
+ * los campos que usa `parse_signatures`; quitar la imagen con JSON_MODIFY obligaba a SQL a reescribirla completa.
+ */
+const lightPermitColumnsSql = `p.id, p.tipo_permiso_slug, p.anio, p.consecutivo, p.folio, p.estatus,
             p.solicitante_no_empleado, p.solicitante_usuario_proveedor_id, p.proveedor_id,
             p.departamento_id, p.subdepartamento_id, p.campos,
             p.id_cliente, p.origen, p.capturado_en, p.dispositivo_id,
-            COALESCE((SELECT '[' + STRING_AGG(CAST(JSON_MODIFY(f.value, '$.image', NULL) AS nvarchar(max)), ',')
-                                   WITHIN GROUP (ORDER BY CAST(f.[key] AS int)) + ']'
-                        FROM OPENJSON(p.firmas_formato) AS f),
+            COALESCE((SELECT f.*
+                        FROM OPENJSON(p.firmas_formato)
+                             WITH ([key] nvarchar(max), employeeNumber nvarchar(max), employeeName nvarchar(max),
+                                   signedAt nvarchar(max), capturedAt nvarchar(max), origin nvarchar(max),
+                                   capturedBy nvarchar(max)) AS f
+                         FOR JSON PATH),
                      '[]') AS firmas_formato,
-            p.creado_en, p.creado_por, p.actualizado_en, p.actualizado_por
-       FROM permisos_trabajo p WHERE ${condition} ORDER BY p.anio, p.consecutivo`,
-    params,
-  );
+            p.creado_en, p.creado_por, p.actualizado_en, p.actualizado_por`;
+
+/** Convierte las filas ligeras en permisos y les une las firmas de rol (sin trazo). */
+async function build_light_permits(rows: PermitRow[]): Promise<WorkPermit[]> {
   const roleSignatures = await load_role_signatures(get_db(), rows.map((row) => row.id), false);
   return rows.map((row) => {
     const permit = map_permit(row);
     return { ...permit, signatures: merge_signatures(permit.signatures, roleSignatures.get(row.id) ?? []) };
   });
+}
+
+/** Listado sin trazos de firma. */
+async function list_permits(condition: string, params: unknown[]): Promise<WorkPermit[]> {
+  const { rows } = await get_db().query<PermitRow>(
+    `SELECT ${lightPermitColumnsSql} FROM permisos_trabajo p WHERE ${condition} ORDER BY p.anio, p.consecutivo`,
+    params,
+  );
+  return build_light_permits(rows);
+}
+
+/**
+ * Filas ligeras de los permisos en curso ya leídas (por proceso). Una fila vale mientras no cambien su
+ * `actualizado_en` ni su estatus en la BD, así que sirve también con varias instancias.
+ */
+const activeRows = new Map<string, PermitRow>();
+
+/**
+ * Permisos en curso: primero lee solo la versión de cada uno y después trae completos únicamente los nuevos o
+ * modificados. Las firmas de rol se leen siempre, porque firmar no cambia la fila del permiso.
+ */
+async function list_active_permits(condition: string, params: unknown[], isFullList: boolean): Promise<WorkPermit[]> {
+  const { rows: versions } = await get_db().query<Pick<PermitRow, "id" | "estatus" | "actualizado_en">>(
+    `SELECT p.id, p.estatus, p.actualizado_en FROM permisos_trabajo p WHERE ${condition} ORDER BY p.anio, p.consecutivo`,
+    params,
+  );
+  const staleIds = versions
+    .filter((version) => {
+      const known = activeRows.get(version.id);
+      return known?.estatus !== version.estatus || known.actualizado_en.getTime() !== version.actualizado_en.getTime();
+    })
+    .map((version) => version.id);
+  const rowsById = new Map(versions.flatMap(({ id }) => {
+    const known = activeRows.get(id);
+    return known ? [[id, known] as const] : [];
+  }));
+  if (staleIds.length > 0) {
+    const { rows } = await get_db().query<PermitRow>(
+      `SELECT ${lightPermitColumnsSql} FROM permisos_trabajo p WHERE p.id IN (SELECT value FROM OPENJSON($1))`,
+      [JSON.stringify(staleIds)],
+    );
+    for (const row of rows) {
+      activeRows.set(row.id, row);
+      rowsById.set(row.id, row);
+    }
+  }
+  if (isFullList) {
+    // Los que ya no están en curso (cerrados, rechazados) no se conservan en memoria.
+    for (const id of activeRows.keys()) if (!rowsById.has(id)) activeRows.delete(id);
+  }
+  const permits = await build_light_permits(versions.flatMap(({ id }) => rowsById.get(id) ?? []));
+  return permits.filter((permit) => !permit.fields.deletedAt);
 }
 
 async function get_permit_by_id(id: string): Promise<WorkPermit | null> {
@@ -229,18 +291,38 @@ async function get_permit_by_id(id: string): Promise<WorkPermit | null> {
  */
 export function create_permit_repository_azure(): WorkPermitRepository {
   return {
-    async list_by_type(permitTypeSlug) {
-      return list_permits(`p.tipo_permiso_slug = $1 AND JSON_VALUE(p.campos, '$.deletedAt') IS NULL`, [permitTypeSlug]);
+    async list_by_type(permitTypeSlug, filter) {
+      const conditions = [`p.tipo_permiso_slug = $1`, `JSON_VALUE(p.campos, '$.deletedAt') IS NULL`];
+      const params: unknown[] = [permitTypeSlug];
+      const add = (condition: string, value: unknown): void => {
+        params.push(value);
+        conditions.push(`${condition} $${params.length}`);
+      };
+      if (filter?.departmentId !== undefined) add(`p.departamento_id =`, filter.departmentId);
+      if (filter?.from) add(`${permitDateSql} >=`, filter.from);
+      if (filter?.to) add(`${permitDateSql} <=`, filter.to);
+      return list_permits(conditions.join(" AND "), params);
+    },
+    async count_by_type(permitTypeSlug) {
+      const { rows } = await get_db().query<{ total: number | string }>(
+        `SELECT COUNT(*) AS total FROM permisos_trabajo WHERE tipo_permiso_slug = $1`,
+        [permitTypeSlug],
+      );
+      return Number(rows[0]?.total ?? 0);
     },
     async list_active(filter) {
       if (filter.permitTypeSlugs.length === 0 || filter.statuses.length === 0) return [];
-      return list_permits(
-        `p.tipo_permiso_slug IN (SELECT value FROM OPENJSON($1))
-           AND JSON_VALUE(p.campos, '$.deletedAt') IS NULL
-           AND p.estatus IN (SELECT value FROM OPENJSON($2))
-           AND p.actualizado_en >= CAST($3 AS datetimeoffset(3))`,
-        [JSON.stringify(filter.permitTypeSlugs), JSON.stringify(filter.statuses), filter.updatedSince],
-      );
+      const condition = `p.tipo_permiso_slug IN (SELECT value FROM OPENJSON($1))
+           AND p.estatus IN (SELECT value FROM OPENJSON($2))`;
+      const params = [JSON.stringify(filter.permitTypeSlugs), JSON.stringify(filter.statuses)];
+      if (filter.updatedSince !== undefined) {
+        return list_active_permits(
+          `${condition} AND p.actualizado_en >= CAST($3 AS datetimeoffset(3))`,
+          [...params, filter.updatedSince],
+          false,
+        );
+      }
+      return get_shared_active_permits(params.join("|"), () => list_active_permits(condition, params, true));
     },
     get_by_id: get_permit_by_id,
     async find_by_client_id(clientId) {
@@ -262,7 +344,7 @@ export function create_permit_repository_azure(): WorkPermitRepository {
       const providerId = permit.providerId === null ? null : Number(permit.providerId);
 
       try {
-        return await with_transaction(async (db) => {
+        const result = await with_transaction(async (db) => {
           const existing = await db.query(
             `SELECT 1 AS ok FROM permisos_trabajo WITH (UPDLOCK, ROWLOCK) WHERE id = $1`,
             [permit.id],
@@ -358,6 +440,8 @@ export function create_permit_repository_azure(): WorkPermitRepository {
           if (!row) throw new Error("No se pudo crear el permiso");
           return map_permit(row);
         });
+        invalidate_active_permits();
+        return result;
       } catch (error) {
         if (is_foreign_key_violation(error)) {
           throw new ValidationError(

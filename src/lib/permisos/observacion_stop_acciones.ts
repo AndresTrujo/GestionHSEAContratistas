@@ -85,11 +85,10 @@ export async function create_stop_observation(formData: FormData): Promise<void>
   }
   // Solo puede ser observado un colaborador de proveedor en semáforo verde (el único que puede estar en planta).
   if (observedStaff) {
-    const semaphores = await repositories.providerEmployees.list_semaphores(observedStaff.providerId);
+    const semaphores = await repositories.providerEmployees.list_semaphore_levels([observedStaff.providerId]);
     const isGreen = semaphores.some(
       (item) =>
-        item.subject.kind === "EMPLEADO_PROVEEDOR" &&
-        item.subject.providerEmployeeId === observedStaff.staffId &&
+        item.providerEmployeeId === observedStaff.staffId &&
         item.semaphore === "VERDE",
     );
     if (!isGreen) redirect(`${basePath}/nuevo?error=observed_not_green`);
@@ -115,9 +114,9 @@ export async function create_stop_observation(formData: FormData): Promise<void>
     fields.observedProviderEmployeeId = observedStaff.staffId;
   }
 
-  const existing = await repositories.permits.list_by_type(stopSlug);
+  const existingCount = await repositories.permits.count_by_type(stopSlug);
   const year = new Date().getFullYear();
-  fields.folio = `STOP-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  fields.folio = `STOP-${year}-${String(existingCount + 1).padStart(4, "0")}`;
 
   const now = new Date().toISOString();
   const permit = await repositories.permits.save({

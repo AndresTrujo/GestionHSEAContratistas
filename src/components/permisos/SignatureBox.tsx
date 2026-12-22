@@ -3,7 +3,7 @@ import { BlockedSignatureNotice } from "@/components/permisos/BlockedSignatureNo
 import { SignatureModal } from "@/components/permisos/SignatureModal";
 import type { WorkPermit } from "@/domain/permisos";
 import { is_next_approval_signature } from "@/config/tipos_permiso";
-import { get_repositories } from "@/lib/data/proveedor_datos";
+import { find_employee_once } from "@/lib/data/consultas_peticion";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { get_session } from "@/lib/auth/sesion";
 import type { Locale } from "@/config/idiomas";
@@ -54,7 +54,7 @@ export async function SignatureBox({
   const signature = permit.signatures.find((item) => item.key === signatureKey);
   const hasSignature = Boolean(signature);
   const legacyEmployee = signature && !signature.employeeName && !signature.employeeNumber.startsWith("P-")
-    ? await get_repositories().employees.find_by_number(signature.employeeNumber)
+    ? await find_employee_once(signature.employeeNumber)
     : null;
   const signerName = signature?.employeeName
     ?? (legacyEmployee ? get_employee_full_name(legacyEmployee) : signature?.employeeNumber);

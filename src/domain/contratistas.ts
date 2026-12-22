@@ -178,6 +178,19 @@ export interface SubjectSemaphore {
   requirements: RequirementState[];
 }
 
+/** Color del semáforo de un colaborador activo, sin el detalle de sus requisitos. */
+export interface EmployeeSemaphoreLevel {
+  providerEmployeeId: number;
+  providerId: number;
+  semaphore: Semaphore;
+}
+
+/** Versiones y revisiones de un expediente. */
+export interface DocumentHistory {
+  versions: DocumentVersion[];
+  reviews: DocumentReview[];
+}
+
 /** Documento pendiente de revisión, para la bandeja de quien revisa. */
 export interface PendingReview {
   document: ContractorDocument;

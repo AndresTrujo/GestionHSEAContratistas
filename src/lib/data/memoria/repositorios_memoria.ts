@@ -3,6 +3,7 @@ import type { WorkPermit } from "@/domain/permisos";
 import type { PrivacyAcceptance } from "@/domain/privacidad";
 import type { ServerLogEntry } from "@/domain/registro_servidor";
 import type { DataRepositories } from "../repositorios";
+import { get_permit_date } from "../fecha_permiso";
 import { get_date_mx } from "../identidad";
 import {
   create_contractor_store,
@@ -122,15 +123,23 @@ export function create_memory_repositories(): DataRepositories {
   };
 
   const permits: DataRepositories["permits"] = {
-    async list_by_type(permitTypeSlug) {
-      return store.permits.filter((permit) => permit.permitTypeSlug === permitTypeSlug && !permit.fields.deletedAt);
+    async list_by_type(permitTypeSlug, filter) {
+      return store.permits.filter((permit) => {
+        if (permit.permitTypeSlug !== permitTypeSlug || permit.fields.deletedAt) return false;
+        if (filter?.departmentId !== undefined && permit.area?.departmentId !== filter.departmentId) return false;
+        const date = get_permit_date(permit);
+        return !(filter?.from && date < filter.from) && !(filter?.to && date > filter.to);
+      });
+    },
+    async count_by_type(permitTypeSlug) {
+      return store.permits.filter((permit) => permit.permitTypeSlug === permitTypeSlug).length;
     },
     async list_active(filter) {
       return store.permits.filter(
         (permit) =>
           filter.permitTypeSlugs.includes(permit.permitTypeSlug) &&
           filter.statuses.includes(permit.status) &&
-          permit.updatedAt >= filter.updatedSince,
+          (filter.updatedSince === undefined || permit.updatedAt >= filter.updatedSince),
       );
     },
     async get_by_id(id) {

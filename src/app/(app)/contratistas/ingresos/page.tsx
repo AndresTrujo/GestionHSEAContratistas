@@ -18,7 +18,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { register_entry_action, register_manual_exit_action } from "@/lib/contratistas/acciones";
 import { format_duration, get_overlap_worked_ms, get_week_start_sunday } from "@/lib/contratistas/horas";
 import { require_employee_permission } from "@/lib/auth/guardas";
-import { get_start_of_day_mx, get_today_mx } from "@/lib/data/identidad";
+import { get_date_mx, get_start_of_day_mx, get_today_mx } from "@/lib/data/identidad";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_locale, get_translator } from "@/lib/idioma/idioma";
 
@@ -35,26 +35,25 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
   const providerId = Number(proveedor);
   const repositories = get_repositories();
   const today = get_today_mx();
+  const weekStartMs = get_start_of_day_mx(get_week_start_sunday(today));
 
   const allProviders = await repositories.providers.list_providers();
   const providers = allProviders.filter((provider) => provider.status === "ACTIVO");
   const provider = Number.isSafeInteger(providerId) ? providers.find((item) => item.id === providerId) : undefined;
   const providerNames = new Map(allProviders.map((item) => [item.id, item.name]));
 
-  const [allStaff, semaphores, openEntries, todayEntries, weeklyEntries, hiddenEmployeeIds] = await Promise.all([
+  const [allStaff, semaphores, openEntries, weeklyEntries, hiddenEmployeeIds] = await Promise.all([
     provider ? repositories.providerEmployees.list_employees(provider.id) : Promise.resolve([]),
-    provider ? repositories.providerEmployees.list_semaphores(provider.id) : Promise.resolve([]),
+    provider ? repositories.providerEmployees.list_semaphore_levels([provider.id]) : Promise.resolve([]),
     repositories.entries.list_open_entries(),
-    repositories.entries.list_history({ from: today, to: today }),
-    repositories.entries.list_history({ limit: 5000 }),
+    // Solo las estancias que tocan esta semana (incluye las que empezaron antes); lo de hoy sale de aquí mismo.
+    repositories.entries.list_history({ activeSince: new Date(weekStartMs).toISOString(), limit: 5000 }),
     provider ? repositories.providerUsers.list_employee_ids_with_inactive_account(provider.id) : Promise.resolve([]),
   ]);
   // Quien tiene su cuenta eliminada (inactiva) no aparece, igual que en el listado de personal.
   const hiddenIds = new Set(hiddenEmployeeIds);
   const staff = allStaff.filter((member) => !hiddenIds.has(member.id));
-  const semaphoreByEmployee = new Map(
-    semaphores.flatMap((item) => (item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item.semaphore] as const] : [])),
-  );
+  const semaphoreByEmployee = new Map(semaphores.map((item) => [item.providerEmployeeId, item.semaphore]));
   const openByEmployee = new Set(openEntries.map((entry) => entry.providerEmployeeId));
 
   // Nombre y empresa de quienes están dentro de planta: una sola consulta para todos.
@@ -93,10 +92,10 @@ export default async function EntriesPage({ searchParams }: EntriesPageProps) {
     visibleInsideEntries.sort((first, second) => first.company.localeCompare(second.company, locale));
   }
 
+  const todayEntries = weeklyEntries.filter((entry) => get_date_mx(entry.enteredAt) === today);
   const allowedToday = todayEntries.filter((entry) => entry.result === "PERMITIDO").length;
   const deniedToday = todayEntries.filter((entry) => entry.result === "DENEGADO").length;
   const nowMs = new Date().getTime();
-  const weekStartMs = get_start_of_day_mx(get_week_start_sunday(today));
   const weeklyStats = new Map<number, { workedMs: number; visits: number }>();
   for (const entry of weeklyEntries) {
     if (entry.result !== "PERMITIDO") continue;

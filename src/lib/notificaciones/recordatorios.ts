@@ -44,10 +44,18 @@ export async function run_reminder_tick(now: Date = new Date()): Promise<number>
 
   let sent = 0;
   const sources = create_recipient_sources();
-  for (const permit of permits) {
-    const pending = get_next_signatures(permit);
-    if (pending.length === 0) continue;
-    const log = await repositories.notifications.list_log_by_permit(permit.id);
+  const candidates = permits
+    .map((permit) => ({ permit, pending: get_next_signatures(permit) }))
+    .filter((item) => item.pending.length > 0);
+  // Bitácora de todos los permisos de la vuelta en una sola consulta.
+  const logByPermit = new Map<string, NotificationLogEntry[]>();
+  for (const entry of await repositories.notifications.list_log_by_permits(candidates.map((item) => item.permit.id))) {
+    const entries = logByPermit.get(entry.permitId);
+    if (entries) entries.push(entry);
+    else logByPermit.set(entry.permitId, [entry]);
+  }
+  for (const { permit, pending } of candidates) {
+    const log = logByPermit.get(permit.id) ?? [];
     if (log.length === 0) continue;
 
     for (const signature of pending) {

@@ -53,9 +53,11 @@ export default async function HotWorkPermitDetailPage({
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
   if (!permit || permit.fields.deletedAt || permit.permitTypeSlug !== hotWorkSlug || !can_access_permit(actor, permit)) notFound();
-  const canEdit = await can_edit_permit(actor, permit);
+  const [canEdit, events] = await Promise.all([
+    can_edit_permit(actor, permit),
+    repositories.audit.list_events_by_entity("permisos_trabajo", permit.id),
+  ]);
 
-  const events = await repositories.audit.list_events_by_entity("permisos_trabajo", permit.id);
   const executors = get_executors(permit);
   const addedExecutorPositions = Array.from({ length: 100 }, (_, index) => index + 1).filter((position) => Boolean(permit.fields[`executorAddedAt_${position}`]) && !permit.fields[`executorRemovedAt_${position}`]);
   const validUntil = get_valid_until(permit);

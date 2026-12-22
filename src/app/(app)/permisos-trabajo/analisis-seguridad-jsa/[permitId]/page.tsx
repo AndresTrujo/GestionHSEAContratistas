@@ -48,11 +48,13 @@ export default async function JsaDetailPage({ params, searchParams }: JsaDetailP
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
   if (!permit || permit.fields.deletedAt || permit.permitTypeSlug !== jsaSlug || !can_access_permit(actor, permit)) notFound();
-  const canEdit = await can_edit_permit(actor, permit);
-  const departments = await repositories.organization.list_departments();
+  const [canEdit, departments, events] = await Promise.all([
+    can_edit_permit(actor, permit),
+    repositories.organization.list_departments(),
+    repositories.audit.list_events_by_entity("permisos_trabajo", permit.id),
+  ]);
   const areaDepartment = departments.find((department) => department.id === permit.area?.departmentId);
 
-  const events = await repositories.audit.list_events_by_entity("permisos_trabajo", permit.id);
   const steps = get_jsa_steps(permit);
   const participants = get_jsa_participants(permit);
   const removedParticipants = get_jsa_participants(permit, { includeRemoved: true }).filter((participant) => participant.removedAt);

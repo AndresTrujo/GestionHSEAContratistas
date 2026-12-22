@@ -2,6 +2,7 @@ import { es } from "@/config/mensajes/es";
 import type { ActorIdentity } from "@/domain/acceso";
 import { resolve_green_until } from "@/lib/data/semaforo";
 import type { ParticipantRef, Semaphore } from "@/domain/contratistas";
+import type { Employee } from "@/domain/organizacion";
 import { workTypes, type WorkTypeCode } from "@/config/documentos_contratista";
 import { is_permit_author, is_self_approved } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
@@ -84,17 +85,31 @@ function read_dynamic_count(formData: FormData, field: string, fallback: number)
   return raw && Number.isInteger(count) && count >= fallback && count <= 100 ? count : fallback;
 }
 
+interface TfsPerson {
+  employeeNumber: string;
+  name: string;
+  job: string;
+}
+
 /** Empleado TFS activo a partir de su número (el que envía el selector); null si no existe o está inactivo. */
-export async function resolve_tfs_employee(
-  employeeNumber: string,
-): Promise<{ employeeNumber: string; name: string; job: string } | null> {
-  const employee = await get_repositories().employees.find_by_number(employeeNumber);
+export async function resolve_tfs_employee(employeeNumber: string): Promise<TfsPerson | null> {
+  return to_tfs_person(await get_repositories().employees.find_by_number(employeeNumber));
+}
+
+function to_tfs_person(employee: Employee | null | undefined): TfsPerson | null {
   if (!employee || !employee.active) return null;
   return {
     employeeNumber: employee.employeeNumber,
     name: get_full_name([employee.firstName, employee.middleName, employee.paternalSurname, employee.maternalSurname]),
     job: employee.jobTitle,
   };
+}
+
+/** Empleados TFS elegidos en los campos `<prefix>1..n` del formulario, en una sola consulta, por número de empleado. */
+async function load_selected_employees(formData: FormData, prefix: string, count: number): Promise<Map<string, Employee>> {
+  const selected = Array.from({ length: count }, (_, index) => read_field(formData, `${prefix}${index + 1}`)).filter(Boolean);
+  const employees = selected.length > 0 ? await get_repositories().employees.list_by_numbers(selected) : [];
+  return new Map(employees.map((employee) => [employee.employeeNumber, employee]));
 }
 
 /** Colaborador activo de un proveedor activo (con su proveedor); null si no existe o no pertenece a ese proveedor. */
@@ -128,18 +143,14 @@ export async function load_executor_options(actor: PermitActor): Promise<Executo
 
   // Un número fijo de consultas para todos los proveedores, en lugar de varias por proveedor.
   const providerIds = candidates.map((provider) => provider.id);
-  const [allStaff, hiddenEmployeeIds, semaphoresByProvider] = await Promise.all([
+  const [allStaff, hiddenEmployeeIds, semaphoreLevels] = await Promise.all([
     providerEmployees.list_employees_by_providers(providerIds),
     providerUsers.list_employee_ids_with_inactive_account_by_providers(providerIds),
-    providerEmployees.list_semaphores_by_providers(providerIds),
+    providerEmployees.list_semaphore_levels(providerIds),
   ]);
   // Quien tiene su cuenta eliminada (inactiva) no se puede elegir, igual que en `list_selectable_staff`.
   const hiddenIds = new Set(hiddenEmployeeIds);
-  const semaphoreById = new Map(
-    [...semaphoresByProvider.values()].flat().flatMap((item) =>
-      item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item.semaphore] as const] : [],
-    ),
-  );
+  const semaphoreById = new Map(semaphoreLevels.map((item) => [item.providerEmployeeId, item.semaphore]));
   const result = candidates.map((provider) => ({
     id: provider.id,
     name: provider.name,
@@ -187,10 +198,11 @@ export async function read_executors(
 
   if (rawProvider === null) {
     const used = new Set<string>();
+    const selected = await load_selected_employees(formData, "executorTfs", maxExecutors);
     for (let position = 1; position <= maxExecutors; position += 1) {
       const employeeNumber = read_field(formData, `executorTfs${position}`);
       if (employeeNumber) {
-        const person = await resolve_tfs_employee(employeeNumber);
+        const person = to_tfs_person(selected.get(String(Number(employeeNumber))));
         if (!person || used.has(person.employeeNumber)) return { ok: false, errorCode: "executor_tfs" };
         used.add(person.employeeNumber);
         names[position - 1] = person.name;
@@ -211,7 +223,7 @@ export async function read_executors(
 
   const [staff, semaphores] = await Promise.all([
     list_selectable_staff(provider.id),
-    providerEmployees.list_semaphores(provider.id),
+    providerEmployees.list_semaphore_levels([provider.id]),
   ]);
   const requiredWorkType = workTypes.find((type) => type.permitTypeSlug === permitTypeSlug)?.code ?? null;
   const providerParticipants: { position: number; providerEmployeeId: number }[] = [];
@@ -226,9 +238,7 @@ export async function read_executors(
     if (providerParticipants.some((item) => item.providerEmployeeId === member.id)) {
       return { ok: false, errorCode: "executor_invalid" };
     }
-    const semaphore = semaphores.find(
-      (item) => item.subject.kind === "EMPLEADO_PROVEEDOR" && item.subject.providerEmployeeId === member.id,
-    )?.semaphore;
+    const semaphore = semaphores.find((item) => item.providerEmployeeId === member.id)?.semaphore;
     if (semaphore !== "VERDE") return { ok: false, errorCode: "executor_not_green" };
     if (requiredWorkType !== null && !member.workTypes.includes(requiredWorkType)) {
       return { ok: false, errorCode: "executor_work_type" };
@@ -269,7 +279,7 @@ export async function read_jsa_participants(
 ): Promise<ReadJsaParticipants | { ok: false; errorCode: string }> {
   const rawProvider = actor.providerId ?? (read_field(formData, "providerId") || null);
   maxParticipants = read_dynamic_count(formData, "participantCount", maxParticipants);
-  const { providers, providerEmployees, employees, organization } = get_repositories();
+  const { providers, providerEmployees, organization } = get_repositories();
 
   let provider: Awaited<ReturnType<typeof providers.get_provider>> = null;
   let staff: Awaited<ReturnType<typeof providerEmployees.list_employees>> = [];
@@ -284,6 +294,7 @@ export async function read_jsa_participants(
     ]);
   }
   const departments = await organization.list_departments();
+  const selectedEmployees = await load_selected_employees(formData, "participantEmployee", maxParticipants);
 
   const rows: JsaParticipantRow[] = [];
   const usedStaff = new Set<number>();
@@ -312,7 +323,7 @@ export async function read_jsa_participants(
     }
 
     if (employeeNumber) {
-      const employee = await employees.find_by_number(employeeNumber);
+      const employee = selectedEmployees.get(String(Number(employeeNumber)));
       if (!employee || !employee.active) return { ok: false, errorCode: "participant_employee" };
       rows.push({
         position,

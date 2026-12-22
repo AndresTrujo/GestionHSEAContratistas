@@ -1,6 +1,7 @@
 import { cache } from "react";
 import { cookies } from "next/headers";
 import type { PermissionCode } from "@/config/permisos";
+import { find_employee_once, list_current_assignments_once } from "@/lib/data/consultas_peticion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { get_employee_full_name } from "@/lib/data/identidad";
 import { verify_session_token } from "./token_sesion";
@@ -49,8 +50,8 @@ export const get_session = cache(async (): Promise<Session | null> => {
   if (identity.kind === "EMPLEADO") {
     // Las tres consultas van en paralelo: con la BD remota cada ida y vuelta pesa más que la consulta.
     const [employee, assignments, roles] = await Promise.all([
-      repositories.employees.find_by_number(identity.id),
-      repositories.access.list_assignments_by_employee(identity.id, { onlyCurrent: true }),
+      find_employee_once(identity.id),
+      list_current_assignments_once(identity.id),
       repositories.access.list_roles(),
     ]);
     if (!employee || !employee.active) return null;

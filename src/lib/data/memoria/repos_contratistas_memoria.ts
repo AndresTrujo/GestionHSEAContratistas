@@ -788,6 +788,15 @@ export function create_contractor_repositories(
         }
         return result;
       },
+      async list_semaphore_levels(providerIds) {
+        const ids = new Set(providerIds);
+        return store.employees
+          .filter((e) => ids.has(e.providerId) && e.active)
+          .flatMap((e) => {
+            const state = compute_subject_semaphore(store, { kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: e.id });
+            return state ? [{ providerEmployeeId: e.id, providerId: e.providerId, semaphore: state.semaphore }] : [];
+          });
+      },
       async add_photo(employeeId, input, actor) {
         const employee = get_employee_or_throw(employeeId);
         await authorize_provider(actor, employee.providerId);
@@ -846,6 +855,18 @@ export function create_contractor_repositories(
         return store.equipment.filter(
           (e) => e.providerId === providerId && (options?.includeInactive || e.active),
         );
+      },
+      async list_equipment_by_providers(providerIds) {
+        const ids = new Set(providerIds);
+        return store.equipment.filter((e) => ids.has(e.providerId));
+      },
+      async list_semaphores(providerId) {
+        return store.equipment
+          .filter((e) => e.providerId === providerId && e.active)
+          .flatMap((e) => {
+            const state = compute_subject_semaphore(store, { kind: "EQUIPO", equipmentId: e.id });
+            return state ? [state] : [];
+          });
       },
       async add_equipment(providerId, input, actor) {
         await authorize_provider(actor, providerId);
@@ -921,6 +942,17 @@ export function create_contractor_repositories(
       async list_reviews(documentId) {
         const versionIds = new Set(store.versions.filter((v) => v.documentId === documentId).map((v) => v.id));
         return store.reviews.filter((r) => versionIds.has(r.versionId));
+      },
+      async list_history_by_documents(documentIds) {
+        return Object.fromEntries(
+          documentIds.map((documentId) => {
+            const versions = store.versions
+              .filter((v) => v.documentId === documentId)
+              .sort((a, b) => a.versionNumber - b.versionNumber);
+            const versionIds = new Set(versions.map((v) => v.id));
+            return [documentId, { versions, reviews: store.reviews.filter((r) => versionIds.has(r.versionId)) }];
+          }),
+        );
       },
       async upload_version(input, actor) {
         const providerId = get_subject_provider_id(store, input.subject);
@@ -1171,6 +1203,11 @@ export function create_contractor_repositories(
               if (owner?.providerId !== options.providerId) return false;
             }
             const day = get_date_mx(entry.enteredAt);
+            if (options?.activeSince) {
+              const isInside = entry.result === "PERMITIDO" && entry.exitedAt === null;
+              const wasActive = entry.enteredAt >= options.activeSince || (entry.exitedAt ?? "") >= options.activeSince;
+              if (!isInside && !wasActive) return false;
+            }
             if (options?.from && day < options.from) return false;
             if (options?.to && day > options.to) return false;
             return true;
