@@ -21,7 +21,6 @@ export async function list_pending_signatures(actor: PermitActor): Promise<Pendi
   const permits = await get_repositories().permits.list_active({
     permitTypeSlugs: notifiablePermitTypeSlugs,
     statuses: notifiableStatuses,
-    updatedSince: "2000-01-01T00:00:00.000Z",
   });
 
   const pending: PendingSignature[] = [];

@@ -4,7 +4,7 @@ import { find_permit_type } from "@/config/tipos_permiso";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 import { filter_permits_for_actor, require_permit_actor } from "@/lib/permisos/actor";
 import { get_translator } from "@/lib/idioma/idioma";
-import { apply_permit_filters, parse_permit_filters, type PermitListPageProps } from "@/lib/permisos/busqueda";
+import { apply_permit_filters, get_permit_query, parse_permit_filters, type PermitListPageProps } from "@/lib/permisos/busqueda";
 
 export default async function JsaListPage({ searchParams }: PermitListPageProps) {
   const filters = parse_permit_filters(await searchParams);
@@ -13,7 +13,7 @@ export default async function JsaListPage({ searchParams }: PermitListPageProps)
   const actor = await require_permit_actor();
   const repositories = get_repositories();
   const [typePermits, departments] = await Promise.all([
-    repositories.permits.list_by_type(jsaSlug),
+    repositories.permits.list_by_type(jsaSlug, get_permit_query(filters)),
     repositories.organization.list_departments(),
   ]);
   const allPermits = filter_permits_for_actor(actor, typePermits).sort((first, second) =>

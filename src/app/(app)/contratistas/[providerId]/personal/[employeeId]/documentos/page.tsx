@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminForm } from "@/components/administracion/AdminForm";
 import { cardClass, inputClass, labelClass, primaryButtonClass } from "@/components/administracion/estilos";
-import { DocumentPanel, type DocumentHistory } from "@/components/contratistas/DocumentPanel";
+import { DocumentPanel } from "@/components/contratistas/DocumentPanel";
 import { SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
@@ -67,22 +67,8 @@ export default async function EmployeeDocumentsPage({ params }: EmployeeDocument
   const providerRequirements = allRequirements.filter((item) => find_document_type(item.documentTypeCode)?.appliesTo === "PROVEEDOR");
   const approvedCount = allRequirements.filter((item) => item.status === "APROBADO").length;
 
-  const history: Record<string, DocumentHistory> = {};
-  await Promise.all(
-    requirements.flatMap((requirement) =>
-      requirement.documentId
-        ? [
-            (async () => {
-              const documentId = requirement.documentId as string;
-              const [versions, reviews] = await Promise.all([
-                repositories.documents.list_versions(documentId),
-                repositories.documents.list_reviews(documentId),
-              ]);
-              history[documentId] = { versions, reviews };
-            })(),
-          ]
-        : [],
-    ),
+  const history = await repositories.documents.list_history_by_documents(
+    requirements.flatMap((requirement) => (requirement.documentId ? [requirement.documentId] : [])),
   );
 
   const photo = await repositories.providerEmployees.get_current_photo(employeeId);

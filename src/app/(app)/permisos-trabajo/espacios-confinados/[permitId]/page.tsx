@@ -73,13 +73,15 @@ export default async function ConfinedPermitDetailPage({
   const permit = await repositories.permits.get_by_id(permitId);
   const actor = await require_permit_actor();
   if (!permit || permit.fields.deletedAt || permit.permitTypeSlug !== confinedSlug || !can_access_permit(actor, permit)) notFound();
-  const canEdit = await can_edit_permit(actor, permit);
+  const [canEdit, events] = await Promise.all([
+    can_edit_permit(actor, permit),
+    repositories.audit.list_events_by_entity("permisos_trabajo", permit.id),
+  ]);
   const isSelfApproved = is_self_approved(permit);
   const selfApprovalRole = get_self_approval_role(confinedSlug);
   const isAuthor = actor.actorType === "EMPLEADO" && actor.actorId === permit.requestedByEmployeeNumber;
   const canManageExecutorMedicalEvaluation = can_manage_executor_medical_evaluation(actor);
 
-  const events = await repositories.audit.list_events_by_entity("permisos_trabajo", permit.id);
   const executors = get_confined_executors(permit);
   const addedExecutorPositions = Array.from({ length: 100 }, (_, index) => index + 1).filter((position) => Boolean(permit.fields[`executorAddedAt_${position}`]) && !permit.fields[`executorRemovedAt_${position}`]);
   const validUntil = get_confined_valid_until(permit);

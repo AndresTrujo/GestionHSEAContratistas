@@ -72,9 +72,9 @@ export async function create_jsa_record(
 
   const selectedArea = await read_permit_area(formData);
   if (!selectedArea) return { ok: false, errorCode: "incomplete" };
-  const existing = await repositories.permits.list_by_type(jsaSlug);
+  const existingCount = await repositories.permits.count_by_type(jsaSlug);
   const year = get_year_mx();
-  fields.folio = `JSA-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  fields.folio = `JSA-${year}-${String(existingCount + 1).padStart(4, "0")}`;
 
   // Field Service autoriza su propio JSA. Se fija ahora (trazabilidad): cambiar el rol después no altera el flujo.
   const selfApproval = actor.actorType === "EMPLEADO" && (actor.roleCodes ?? []).includes(fieldServiceRoleCode);

@@ -1,13 +1,14 @@
 import { get_self_approval_role, is_self_approved } from "@/config/tipos_permiso";
-import { get_required_permission, providerSignerRoles, signerRolePermission } from "@/config/permisos";
+import { get_required_permission, providerSignerRoles, signerRolePermission, type PermissionCode } from "@/config/permisos";
 import { stopSlug } from "@/config/observacion_stop";
 import type { ExpectedSignature } from "@/config/notificaciones";
-import type { RoleScope } from "@/domain/acceso";
+import type { Role, RoleAssignment, RoleScope } from "@/domain/acceso";
 import type { NotificationRecipient } from "@/domain/notificaciones";
-import type { PermitArea } from "@/domain/organizacion";
+import type { Department, PermitArea } from "@/domain/organizacion";
 import type { PermitParticipant } from "@/domain/contratistas";
 import type { SignerRole, WorkPermit } from "@/domain/permisos";
 import { does_scope_cover_area } from "@/lib/data/alcance";
+import { list_current_assignments_once } from "@/lib/data/consultas_peticion";
 import { get_repositories } from "@/lib/data/proveedor_datos";
 
 function is_signer_role(key: string): key is SignerRole {
@@ -25,17 +26,6 @@ function text_field(permit: WorkPermit, name: string): string {
 
 /** Qué tan específico es un alcance: el subdepartamento es más específico que el departamento, y así hasta GLOBAL. */
 const scopeSpecificity: Record<RoleScope, number> = { SUBDEPARTAMENTO: 3, DEPARTAMENTO: 2, LINEA_MANDO: 1, GLOBAL: 0 };
-
-/** Consultas simultáneas como máximo, para no acaparar el pool de conexiones. */
-const queryBatchSize = 4;
-
-async function map_in_batches<T, R>(items: T[], work: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = [];
-  for (let start = 0; start < items.length; start += queryBatchSize) {
-    results.push(...(await Promise.all(items.slice(start, start + queryBatchSize).map(work))));
-  }
-  return results;
-}
 
 /** Reutiliza el resultado de la misma consulta mientras viva el mapa (una vista o una vuelta de recordatorios). */
 function memoize<T>(cache: Map<string, Promise<T>>, key: string, load: () => Promise<T>): Promise<T> {
@@ -70,21 +60,45 @@ export function create_recipient_sources(): RecipientSources {
 }
 
 /**
- * Para saber qué puede firmar una sola persona: en lugar de traer a todos los autorizados, pregunta solo por
- * ella. No sirve para enviar avisos.
+ * Para saber qué puede firmar una sola persona: en lugar de traer a todos los autorizados, lee una vez sus roles
+ * vigentes y resuelve cada rol y área en memoria (misma regla que `has_permission`). No sirve para enviar avisos.
  */
 export function create_single_actor_sources(actorId: string): RecipientSources {
-  const allowedCache = new Map<string, Promise<string[]>>();
+  let accessData: Promise<[RoleAssignment[], Role[], Department[]]> | null = null;
+  const load_access = () => {
+    const { access, organization } = get_repositories();
+    return (accessData ??= Promise.all([
+      list_current_assignments_once(actorId),
+      access.list_roles(),
+      organization.list_departments(),
+    ]));
+  };
   return {
     ...create_recipient_sources(),
-    list_eligible: (role, area) =>
-      memoize(allowedCache, `${role}|${area.departmentId}|${area.subdepartmentId}`, async () => {
-        const permission = get_required_permission(role);
-        // Los usuarios de proveedor (`P-<id>`) no tienen roles de empleado.
-        if (!permission || actorId.startsWith("P-")) return [];
-        return (await get_repositories().access.has_permission(actorId, permission, area)) ? [actorId] : [];
-      }),
+    list_eligible: async (role, area) => {
+      const permission = get_required_permission(role);
+      // Los usuarios de proveedor (`P-<id>`) no tienen roles de empleado.
+      if (!permission || actorId.startsWith("P-")) return [];
+      const [assignments, roles, departments] = await load_access();
+      const covering = filter_covering_assignments(assignments, roles, departments, permission, area);
+      return covering.length > 0 ? [actorId] : [];
+    },
   };
+}
+
+/** Asignaciones que otorgan el permiso y cuyo alcance cubre el área. */
+function filter_covering_assignments(
+  assignments: RoleAssignment[],
+  roles: Role[],
+  departments: Department[],
+  permission: PermissionCode,
+  area: PermitArea,
+): RoleAssignment[] {
+  const grantingRoleIds = new Set(roles.filter((item) => item.active && item.permissions.includes(permission)).map((item) => item.id));
+  const commandLineOfArea = departments.find((department) => department.id === area.departmentId)?.commandLineId ?? null;
+  return assignments.filter(
+    (item) => grantingRoleIds.has(item.roleId) && does_scope_cover_area(item.scope, item, area, commandLineOfArea),
+  );
 }
 
 /**
@@ -96,19 +110,17 @@ async function keep_most_specific_scope(employeeNumbers: string[], role: SignerR
   const permission = get_required_permission(role);
   if (!permission || employeeNumbers.length < 2) return employeeNumbers;
   const { access, organization } = get_repositories();
-  const [roles, departments] = await Promise.all([access.list_roles(), organization.list_departments()]);
-  const grantingRoleIds = new Set(roles.filter((item) => item.active && item.permissions.includes(permission)).map((item) => item.id));
-  const commandLineOfArea = departments.find((department) => department.id === area.departmentId)?.commandLineId ?? null;
-
-  const levels = await map_in_batches(employeeNumbers, async (employeeNumber) => {
-    const assignments = await access.list_assignments_by_employee(employeeNumber, { onlyCurrent: true });
-    const level = assignments
-      .filter((item) => grantingRoleIds.has(item.roleId) && does_scope_cover_area(item.scope, item, area, commandLineOfArea))
-      .reduce((best, item) => Math.max(best, scopeSpecificity[item.scope]), -1);
-    return { employeeNumber, level };
-  });
-  const bestLevel = Math.max(...levels.map((item) => item.level));
-  return levels.filter((item) => item.level === bestLevel).map((item) => item.employeeNumber);
+  const [roles, departments, assignments] = await Promise.all([
+    access.list_roles(),
+    organization.list_departments(),
+    access.list_current_assignments_by_employees(employeeNumbers),
+  ]);
+  const levels = new Map<string, number>(employeeNumbers.map((employeeNumber) => [employeeNumber, -1]));
+  for (const item of filter_covering_assignments(assignments, roles, departments, permission, area)) {
+    levels.set(item.employeeNumber, Math.max(levels.get(item.employeeNumber) ?? -1, scopeSpecificity[item.scope]));
+  }
+  const bestLevel = Math.max(...levels.values());
+  return employeeNumbers.filter((employeeNumber) => levels.get(employeeNumber) === bestLevel);
 }
 
 /** Firma de autorización de un permiso que autoriza Field Service: le toca solo a quien lo elaboró. */

@@ -51,14 +51,19 @@ export default async function ProviderEquipmentPage({ params, searchParams }: Pr
   const provider = await repositories.providers.get_provider(providerId);
   if (!provider) notFound();
 
-  const equipment = await repositories.equipment.list_equipment(providerId);
-  const semaphores = await Promise.all(equipment.map((item) => repositories.equipment.get_semaphore(item.id)));
+  const [equipment, semaphores] = await Promise.all([
+    repositories.equipment.list_equipment(providerId),
+    repositories.equipment.list_semaphores(providerId),
+  ]);
+  const semaphoreByEquipment = new Map(
+    semaphores.flatMap((state) => (state.subject.kind === "EQUIPO" ? [[state.subject.equipmentId, state] as const] : [])),
+  );
   const canManage = can_manage_provider(session, providerId);
 
-  const rows = equipment.map((item, index) => ({
+  const rows = equipment.map((item) => ({
     item,
-    semaphore: semaphores[index]?.semaphore ?? null,
-    pending: semaphores[index]?.requirements.filter((requirement) => requirement.status !== "APROBADO").length ?? 0,
+    semaphore: semaphoreByEquipment.get(item.id)?.semaphore ?? null,
+    pending: semaphoreByEquipment.get(item.id)?.requirements.filter((requirement) => requirement.status !== "APROBADO").length ?? 0,
     details: [item.brand, item.model, item.description].filter(Boolean).join(" · "),
     identification: [
       item.serialNumber && t("contractors.equipment.serial", { value: item.serialNumber }),

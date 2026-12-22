@@ -44,20 +44,19 @@ export async function create_phone_permit(formData: FormData): Promise<void> {
   const rawProvider = actor.providerId ?? read_text(formData, "providerId");
   const contractor = await resolve_provider_staff(rawProvider, read_text(formData, "contractorStaff"));
   if (!contractor) redirect(`${basePath}/nuevo?error=contractor`);
-  const semaphores = await repositories.providerEmployees.list_semaphores(contractor.providerId);
+  const semaphores = await repositories.providerEmployees.list_semaphore_levels([contractor.providerId]);
   const isGreen = semaphores.some(
     (item) =>
-      item.subject.kind === "EMPLEADO_PROVEEDOR" &&
-      item.subject.providerEmployeeId === contractor.staffId &&
+      item.providerEmployeeId === contractor.staffId &&
       item.semaphore === "VERDE",
   );
   if (!isGreen) redirect(`${basePath}/nuevo?error=contractor`);
   fields.contractorName = contractor.name;
   fields.company = contractor.providerName;
   fields.contractorProviderEmployeeId = contractor.staffId;
-  const existing = await repositories.permits.list_by_type(phoneSlug);
+  const existingCount = await repositories.permits.count_by_type(phoneSlug);
   const year = new Date().getFullYear();
-  fields.folio = `CEL-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  fields.folio = `CEL-${year}-${String(existingCount + 1).padStart(4, "0")}`;
 
   const now = new Date().toISOString();
   const permit = await repositories.permits.save({

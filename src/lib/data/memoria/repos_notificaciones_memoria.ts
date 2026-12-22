@@ -61,6 +61,10 @@ export function create_notification_repository(store: NotificationStore): Notifi
     async list_log_by_permit(permitId) {
       return store.log.filter((item) => item.permitId === permitId).map((item) => ({ ...item, locales: [...item.locales] }));
     },
+    async list_log_by_permits(permitIds) {
+      const ids = new Set(permitIds);
+      return store.log.filter((item) => ids.has(item.permitId)).map((item) => ({ ...item, locales: [...item.locales] }));
+    },
     async try_acquire_lease(taskName, instanceId, seconds) {
       const now = Date.now();
       const current = store.leases.get(taskName);

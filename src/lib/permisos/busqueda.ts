@@ -1,5 +1,7 @@
 import type { WorkPermit } from "@/domain/permisos";
-import { get_date_mx, get_today_mx } from "@/lib/data/identidad";
+import { get_permit_date } from "@/lib/data/fecha_permiso";
+import { get_today_mx } from "@/lib/data/identidad";
+import type { PermitListFilter } from "@/lib/data/repositorios";
 
 export type PermitSearchParams = Record<string, string | string[] | undefined>;
 
@@ -48,10 +50,14 @@ export function parse_permit_filters(params: PermitSearchParams): PermitFilters 
   };
 }
 
-/** Fecha del permiso: la capturada en el formato o, si no hay, la de creación. */
-function get_permit_date(permit: WorkPermit): string {
-  const captured = permit.fields.date;
-  return typeof captured === "string" && isoDatePattern.test(captured) ? captured : get_date_mx(permit.createdAt);
+/** La parte de los filtros que resuelve la BD (fechas y área), para no traer todo el historial del tipo de permiso. */
+export function get_permit_query(filters: PermitFilters): PermitListFilter {
+  const departmentId = Number(filters.area);
+  return {
+    from: filters.from || undefined,
+    to: filters.to || undefined,
+    departmentId: filters.area && Number.isSafeInteger(departmentId) ? departmentId : undefined,
+  };
 }
 
 export function apply_permit_filters(permits: WorkPermit[], filters: PermitFilters): WorkPermit[] {

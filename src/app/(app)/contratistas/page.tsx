@@ -93,15 +93,15 @@ export default async function ContractorsPage({ searchParams }: ContractorsPageP
   ]);
   // Semáforos y cuentas inactivas de todos los proveedores en un número fijo de consultas (no por proveedor).
   const providerIds = providers.map((provider) => provider.id);
-  const [semaphoresByProvider, hiddenEmployeeIds] = await Promise.all([
-    repositories.providerEmployees.list_semaphores_by_providers(providerIds),
+  const [semaphoreLevels, hiddenEmployeeIds] = await Promise.all([
+    repositories.providerEmployees.list_semaphore_levels(providerIds),
     repositories.providerUsers.list_employee_ids_with_inactive_account_by_providers(providerIds),
   ]);
   // Quien tiene su cuenta eliminada (inactiva) no cuenta, igual que en el listado de personal.
   const hiddenIds = new Set(hiddenEmployeeIds);
   const summaries: ProviderSummary[] = providers.map((provider) => {
-    const semaphores = (semaphoresByProvider.get(provider.id) ?? []).filter(
-      (item) => !(item.subject.kind === "EMPLEADO_PROVEEDOR" && hiddenIds.has(item.subject.providerEmployeeId)),
+    const semaphores = semaphoreLevels.filter(
+      (item) => item.providerId === provider.id && !hiddenIds.has(item.providerEmployeeId),
     );
     return {
       provider,

@@ -42,6 +42,7 @@ import { AccessDeniedError, NotFoundError, ValidationError } from "../errores";
 import { get_signer_actor_id, get_signer_actor_type } from "../identidad";
 import type { DataRepositories } from "../repositorios";
 import { insert_audit_event } from "./auditoria_azure";
+import { create_short_cache } from "./cache_corto";
 import {
   get_db,
   get_sql_error,
@@ -49,6 +50,7 @@ import {
   with_transaction,
   type Queryable,
 } from "./conexion";
+import { invalidate_active_permits } from "./permisos_activos";
 
 /** Violación de FOREIGN KEY (547 con texto "FOREIGN KEY"): se distingue de los CHECK por el mensaje. */
 function is_foreign_key_violation(error: unknown): boolean {
@@ -64,11 +66,28 @@ function equals_nullable_int(column: string, placeholder: string): string {
   return `(${column} = CAST(${placeholder} AS int) OR (${column} IS NULL AND CAST(${placeholder} AS int) IS NULL))`;
 }
 
-/** Vigencia del caché de roles en memoria (por proceso). */
-const rolesCacheTtlMs = 60_000;
-let rolesCache: { roles: Role[]; expiresAt: number } | null = null;
-/** Departamentos (todos): la app no los crea ni edita, solo cambian con una carga de datos. */
-let departmentsCache: { departments: Department[]; expiresAt: number } | null = null;
+/**
+ * Catálogos en memoria (por proceso): la app no crea ni edita roles, departamentos ni líneas de mando, solo cambian
+ * con el esquema, una migración o una carga de datos. Con varias instancias, un cambio tarda como máximo el TTL.
+ */
+const catalogTtlMs = 60_000;
+const rolesCache = create_short_cache<Role[]>(async () => {
+  const { rows } = await get_db().query<RoleRow>(
+    `SELECT r.*,
+            COALESCE((SELECT '[' + STRING_AGG('"' + STRING_ESCAPE(CAST(rp.permiso_codigo AS nvarchar(max)), 'json') + '"', ',') + ']'
+                        FROM rol_permisos rp WHERE rp.rol_id = r.id), '[]') AS permisos
+       FROM roles r ORDER BY r.id`,
+  );
+  return rows.map(map_role);
+}, catalogTtlMs);
+const departmentsCache = create_short_cache<Department[]>(async () => {
+  const { rows } = await get_db().query<DepartmentRow>(`SELECT * FROM departamentos ORDER BY id`);
+  return rows.map(map_department);
+}, catalogTtlMs);
+const linesCache = create_short_cache<CommandLine[]>(async () => {
+  const { rows } = await get_db().query<LineRow>(`SELECT * FROM lineas_mando ORDER BY id`);
+  return rows.map(map_line);
+}, catalogTtlMs);
 
 type OrganizationRepositories = Pick<
   DataRepositories,
@@ -340,6 +359,17 @@ export function to_employee_int(employeeNumber: string): number {
   const value = Number(employeeNumber);
   if (!Number.isSafeInteger(value)) throw new ValidationError(`Número de empleado inválido: ${employeeNumber}`);
   return value;
+}
+
+/** Mayor valor de una columna `int`: un número más grande no existe y haría fallar el CAST de la consulta. */
+const maxSqlInt = 2_147_483_647;
+
+/** Números de empleado válidos y sin repetir como arreglo JSON (OPENJSON); null si no queda ninguno. */
+function to_json_numbers(employeeNumbers: string[]): string | null {
+  const numbers = [...new Set(employeeNumbers.map(Number))].filter(
+    (number) => Number.isSafeInteger(number) && number >= 0 && number <= maxSqlInt,
+  );
+  return numbers.length > 0 ? JSON.stringify(numbers) : null;
 }
 
 function require_reason(reason: string | null): string {
@@ -707,6 +737,15 @@ export function create_organization_repositories_azure(): OrganizationRepositori
         );
         return rows[0] ? map_employee(rows[0]) : null;
       },
+      async list_by_numbers(employeeNumbers) {
+        const numbers = to_json_numbers(employeeNumbers);
+        if (numbers === null) return [];
+        const { rows } = await get_db().query<EmployeeRow>(
+          `SELECT * FROM empleados WHERE no_empleado IN (SELECT CAST(value AS int) FROM OPENJSON($1))`,
+          [numbers],
+        );
+        return rows.map(map_employee);
+      },
       async list_by_department(departmentId, options) {
         const params: unknown[] = [departmentId, options?.includeInactive === true];
         let sql = `SELECT * FROM empleados WHERE departamento_id = $1 AND (activo = 1 OR $2 = 1)`;
@@ -745,17 +784,11 @@ export function create_organization_repositories_azure(): OrganizationRepositori
 
     organization: {
       async list_lines() {
-        const { rows } = await get_db().query<LineRow>(`SELECT * FROM lineas_mando ORDER BY id`);
-        return rows.map(map_line);
+        return [...(await linesCache.get())];
       },
       async list_departments(commandLineId) {
         // Se guarda la lista completa en memoria (varias pantallas la piden en cada petición) y se filtra aquí.
-        const now = Date.now();
-        if (!departmentsCache || departmentsCache.expiresAt <= now) {
-          const { rows } = await get_db().query<DepartmentRow>(`SELECT * FROM departamentos ORDER BY id`);
-          departmentsCache = { departments: rows.map(map_department), expiresAt: now + rolesCacheTtlMs };
-        }
-        const { departments } = departmentsCache;
+        const departments = await departmentsCache.get();
         return commandLineId === undefined
           ? [...departments]
           : departments.filter((department) => department.commandLineId === commandLineId);
@@ -904,19 +937,7 @@ export function create_organization_repositories_azure(): OrganizationRepositori
 
     access: {
       async list_roles() {
-        // get_session la pide en cada petición y los roles solo cambian con el esquema o una migración (la app
-        // no los crea ni edita): se guardan en memoria. Con varias instancias, un cambio tarda como máximo el TTL.
-        const now = Date.now();
-        if (rolesCache && rolesCache.expiresAt > now) return [...rolesCache.roles];
-        const { rows } = await get_db().query<RoleRow>(
-          `SELECT r.*,
-                  COALESCE((SELECT '[' + STRING_AGG('"' + STRING_ESCAPE(CAST(rp.permiso_codigo AS nvarchar(max)), 'json') + '"', ',') + ']'
-                              FROM rol_permisos rp WHERE rp.rol_id = r.id), '[]') AS permisos
-             FROM roles r ORDER BY r.id`,
-        );
-        const roles = rows.map(map_role);
-        rolesCache = { roles, expiresAt: now + rolesCacheTtlMs };
-        return [...roles];
+        return [...(await rolesCache.get())];
       },
       async list_assignments_by_employee(employeeNumber, options) {
         const number = Number(employeeNumber);
@@ -925,6 +946,16 @@ export function create_organization_repositories_azure(): OrganizationRepositori
           ? `SELECT * FROM v_roles_vigentes WHERE no_empleado = $1 ORDER BY id`
           : `${roleAssignmentSelect} WHERE er.no_empleado = $1 ORDER BY er.id`;
         const { rows } = await get_db().query<RoleAssignmentRow>(sql, [number]);
+        return rows.map(map_role_assignment);
+      },
+      async list_current_assignments_by_employees(employeeNumbers) {
+        const numbers = to_json_numbers(employeeNumbers);
+        if (numbers === null) return [];
+        const { rows } = await get_db().query<RoleAssignmentRow>(
+          `SELECT * FROM v_roles_vigentes
+            WHERE no_empleado IN (SELECT CAST(value AS int) FROM OPENJSON($1)) ORDER BY id`,
+          [numbers],
+        );
         return rows.map(map_role_assignment);
       },
       async assign_role(input, actorEmployeeNumber) {
@@ -1171,7 +1202,7 @@ export function create_organization_repositories_azure(): OrganizationRepositori
     signatures: {
       async sign_permit(input) {
         try {
-          return await with_transaction(async (db) => {
+          const result = await with_transaction(async (db) => {
             const decision = await can_sign_db(db, input);
             if (!decision.allowed) return { ok: false as const, reason: decision.reason };
 
@@ -1287,6 +1318,8 @@ export function create_organization_repositories_azure(): OrganizationRepositori
             });
             return { ok: true as const, signature: map_signature(row) };
           });
+          if (result.ok) invalidate_active_permits();
+          return result;
         } catch (error) {
           // Carrera entre dos firmas simultáneas: las restricciones únicas son la última defensa.
           if (is_unique_violation(error)) {

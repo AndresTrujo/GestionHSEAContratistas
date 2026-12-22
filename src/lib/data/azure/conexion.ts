@@ -19,7 +19,7 @@ export interface Queryable {
 /** Umbral (ms) a partir del cual se registra una consulta o transacción como lenta. */
 const slowQueryMs = Number(process.env.DATABASE_SLOW_QUERY_MS ?? 3000);
 
-const globalPool =globalThis as typeof globalThis & { azurePool?: Promise<ConnectionPool> };
+const globalPool = globalThis as typeof globalThis & { azurePool?: Promise<ConnectionPool> };
 
 /** El token de Entra ID se renueva este tiempo antes de que venza, para no usarlo a punto de expirar. */
 const tokenRefreshMarginMs = 5 * 60_000;
@@ -193,6 +193,12 @@ function bind_params(request: sql.Request, params: unknown[] | undefined): void 
   });
 }
 
+/** Ocupación del pool para los avisos de lentitud: "en espera" mayor que cero indica que está saturado. */
+async function describe_pool_usage(): Promise<string> {
+  const pool = await globalPool.azurePool?.catch(() => undefined);
+  return pool?.connected ? `pool: ${pool.borrowed} en uso, ${pool.available} libres, ${pool.pending} en espera` : "pool cerrado";
+}
+
 async function run_query<T>(
   make_request: () => Promise<sql.Request>,
   text: string,
@@ -208,7 +214,7 @@ async function run_query<T>(
   const totalMs = Date.now() - startedAt;
   if (totalMs >= slowQueryMs) {
     console.warn(
-      `[azure-sql] consulta lenta: ${totalMs} ms (${acquiredMs} ms abriendo el pool) :: ${text.replace(/\s+/g, " ").trim().slice(0, 120)}`,
+      `[azure-sql] consulta lenta: ${totalMs} ms (${acquiredMs} ms abriendo el pool; ${await describe_pool_usage()}) :: ${text.replace(/\s+/g, " ").trim().slice(0, 120)}`,
     );
   }
   const recordsets = result.recordsets as IRecordSet<T>[];
@@ -244,7 +250,7 @@ export async function with_transaction<T>(work: (db: Queryable) => Promise<T>): 
     await transaction.commit();
     const totalMs = Date.now() - startedAt;
     if (totalMs >= slowQueryMs) {
-      console.warn(`[azure-sql] transacción lenta: ${totalMs} ms (${beganMs} ms en abrirla)`);
+      console.warn(`[azure-sql] transacción lenta: ${totalMs} ms (${beganMs} ms en abrirla; ${await describe_pool_usage()})`);
     }
     return result;
   } catch (error) {

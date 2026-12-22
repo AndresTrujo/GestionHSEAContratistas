@@ -46,7 +46,16 @@ export async function find_jsa_certification_issues(
   if (!rawProvider || !Number.isSafeInteger(providerId)) return [];
 
   const { providerEmployees } = get_repositories();
-  const staff = await providerEmployees.list_employees(providerId);
+  // Semáforos de todo el personal en una consulta, en lugar de dos por participante.
+  const [staff, semaphores] = await Promise.all([
+    providerEmployees.list_employees(providerId),
+    providerEmployees.list_semaphores(providerId),
+  ]);
+  const requirementsByStaff = new Map(
+    semaphores.flatMap((item) =>
+      item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item.requirements] as const] : [],
+    ),
+  );
   const issues: CertificationIssue[] = [];
   const checked = new Set<number>();
 
@@ -60,7 +69,7 @@ export async function find_jsa_certification_issues(
     if (!member || checked.has(member.id)) continue;
     checked.add(member.id);
 
-    const requirements = (await providerEmployees.get_semaphore(member.id))?.requirements ?? [];
+    const requirements = requirementsByStaff.get(member.id) ?? [];
     const missing: string[] = [];
     for (const workType of required) {
       const type = documentTypes.find((item) => item.workTypeCode === workType);

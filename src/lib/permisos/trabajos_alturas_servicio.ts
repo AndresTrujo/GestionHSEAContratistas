@@ -86,9 +86,9 @@ export async function create_heights_record(formData: FormData, actor: PermitAct
 
   const selectedArea = await read_permit_area(formData);
   if (!selectedArea) return { ok: false, errorCode: "incomplete" };
-  const existing = await repositories.permits.list_by_type(heightsSlug);
+  const existingCount = await repositories.permits.count_by_type(heightsSlug);
   const year = new Date().getFullYear();
-  fields.folio = `TA-${year}-${String(existing.length + 1).padStart(4, "0")}`;
+  fields.folio = `TA-${year}-${String(existingCount + 1).padStart(4, "0")}`;
   const selfApproval = apply_self_approval(heightsSlug, fields, actor);
 
   const now = new Date().toISOString();

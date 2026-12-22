@@ -22,8 +22,8 @@ export default async function DocumentReviewPage() {
   const repositories = get_repositories();
   const pending = await repositories.documents.list_pending_reviews(session.employeeNumber);
 
-  // Nombres del proveedor y de la persona o equipo dueño de cada documento, con pocas consultas: los proveedores
-  // y los colaboradores en una sola cada uno, y los equipos una vez por proveedor que tenga equipos pendientes.
+  // Nombres del proveedor y de la persona o equipo dueño de cada documento, con una sola consulta para los
+  // proveedores, otra para los colaboradores y otra para los equipos.
   const providerIds = [...new Set(pending.map((item) => item.providerId))];
   const uniqueSubjects = [...new Map(pending.map((item) => [subject_key(item.document.subject), item])).values()];
   const employeeIds = uniqueSubjects.flatMap((item) =>
@@ -32,14 +32,14 @@ export default async function DocumentReviewPage() {
   const equipmentProviderIds = [
     ...new Set(uniqueSubjects.filter((item) => item.document.subject.kind === "EQUIPO").map((item) => item.providerId)),
   ];
-  const [allProviders, employees, equipmentLists] = await Promise.all([
+  const [allProviders, employees, equipmentList] = await Promise.all([
     providerIds.length > 0 ? repositories.providers.list_providers() : Promise.resolve([]),
     repositories.providerEmployees.get_employees_by_ids(employeeIds),
-    Promise.all(equipmentProviderIds.map((providerId) => repositories.equipment.list_equipment(providerId, { includeInactive: true }))),
+    repositories.equipment.list_equipment_by_providers(equipmentProviderIds),
   ]);
   const providerNames = new Map<number, string>(allProviders.map((provider) => [provider.id, provider.name]));
   const employeeById = new Map(employees.map((employee) => [employee.id, employee]));
-  const equipmentById = new Map(equipmentLists.flat().map((equipment) => [equipment.id, equipment]));
+  const equipmentById = new Map(equipmentList.map((equipment) => [equipment.id, equipment]));
   const subjectNames = new Map<string, string>(
     uniqueSubjects.map((item) => {
       const subject = item.document.subject;

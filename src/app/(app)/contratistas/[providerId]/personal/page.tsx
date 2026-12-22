@@ -10,7 +10,7 @@ import {
   tdClass,
   thClass,
 } from "@/components/administracion/estilos";
-import { DocumentPanel, type DocumentHistory } from "@/components/contratistas/DocumentPanel";
+import { DocumentPanel } from "@/components/contratistas/DocumentPanel";
 import { InactiveBadge, SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
@@ -88,22 +88,8 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   // Documentos de la empresa (p. ej. comprobante de pago del IMSS): los sube el proveedor y cuentan para todo su personal.
   const providerSubject = { kind: "PROVEEDOR", providerId } as const;
   const providerRequirements = await repositories.documents.list_requirements(providerSubject);
-  const providerHistory: Record<string, DocumentHistory> = {};
-  await Promise.all(
-    providerRequirements.flatMap((requirement) =>
-      requirement.documentId
-        ? [
-            (async () => {
-              const documentId = requirement.documentId as string;
-              const [versions, reviews] = await Promise.all([
-                repositories.documents.list_versions(documentId),
-                repositories.documents.list_reviews(documentId),
-              ]);
-              providerHistory[documentId] = { versions, reviews };
-            })(),
-          ]
-        : [],
-    ),
+  const providerHistory = await repositories.documents.list_history_by_documents(
+    providerRequirements.flatMap((requirement) => (requirement.documentId ? [requirement.documentId] : [])),
   );
   const providerApproved = providerRequirements.filter((item) => item.status === "APROBADO").length;
   const providerAllApproved = providerRequirements.length > 0 && providerApproved === providerRequirements.length;

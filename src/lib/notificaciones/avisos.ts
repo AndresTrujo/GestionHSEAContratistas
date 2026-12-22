@@ -6,6 +6,7 @@ import {
   type ExpectedSignature,
 } from "@/config/notificaciones";
 import type { WorkPermit } from "@/domain/permisos";
+import { map_in_batches } from "@/lib/lotes";
 import { log_server_event } from "@/lib/registro/registro_servidor";
 import { get_provider_requester, resolve_signature_recipients } from "./destinatarios";
 import { send_push } from "./envio";
@@ -15,17 +16,16 @@ import { describe_permit, describe_progress, get_folio, name_signature } from ".
 async function notify_pending(permit: WorkPermit, signatures: ExpectedSignature[], excludeIds: string[]): Promise<void> {
   for (const signature of signatures) {
     const recipients = await resolve_signature_recipients(permit, signature, excludeIds);
-    await Promise.all(
-      recipients.map((recipient) =>
-        send_push(permit, recipient, {
-          kind: "PENDIENTE",
-          signatureKey: signature.key,
-          compose: (t) => ({
-            title: t("pushMessages.pendingTitle"),
-            body: t("pushMessages.pendingBody", { permit: describe_permit(t, permit), signature: name_signature(t, permit, signature) }),
-          }),
+    // Cada envío hace varias consultas: por lotes, para no quitarle el pool a quienes están usando la app.
+    await map_in_batches(recipients, (recipient) =>
+      send_push(permit, recipient, {
+        kind: "PENDIENTE",
+        signatureKey: signature.key,
+        compose: (t) => ({
+          title: t("pushMessages.pendingTitle"),
+          body: t("pushMessages.pendingBody", { permit: describe_permit(t, permit), signature: name_signature(t, permit, signature) }),
         }),
-      ),
+      }),
     );
   }
 }

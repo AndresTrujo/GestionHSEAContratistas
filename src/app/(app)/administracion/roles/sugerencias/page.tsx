@@ -25,11 +25,10 @@ export default async function RoleSuggestionsPage() {
   ]);
   const employeeNumbers = [...new Set(suggestions.map((item) => item.employeeNumber))];
   const [employees, assignments] = await Promise.all([
-    Promise.all(employeeNumbers.map((number) => repositories.employees.find_by_number(number))),
-    Promise.all(employeeNumbers.map((number) => repositories.access.list_assignments_by_employee(number, { onlyCurrent: true }))),
+    repositories.employees.list_by_numbers(employeeNumbers),
+    repositories.access.list_current_assignments_by_employees(employeeNumbers),
   ]);
-  const employeeByNumber = new Map(employeeNumbers.map((number, index) => [number, employees[index] ?? null]));
-  const assignmentsByNumber = new Map(employeeNumbers.map((number, index) => [number, assignments[index] ?? []]));
+  const employeeByNumber = new Map(employees.map((employee) => [employee.employeeNumber, employee]));
 
   function describe_area(area: { commandLineId: number | null; departmentId: number | null; subdepartmentId: number | null }): string {
     if (area.subdepartmentId !== null) {
@@ -44,8 +43,9 @@ export default async function RoleSuggestionsPage() {
 
   const rows = suggestions.map((suggestion) => {
     const employee = employeeByNumber.get(suggestion.employeeNumber) ?? null;
-    const alreadyAssigned = (assignmentsByNumber.get(suggestion.employeeNumber) ?? []).some(
+    const alreadyAssigned = assignments.some(
       (assignment) =>
+        assignment.employeeNumber === suggestion.employeeNumber &&
         assignment.roleCode === suggestion.roleCode &&
         assignment.scope === suggestion.scope &&
         (assignment.commandLineId ?? null) === suggestion.area.commandLineId &&

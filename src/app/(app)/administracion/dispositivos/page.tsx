@@ -29,11 +29,10 @@ export default async function OfflineDevicesPage({ searchParams }: OfflineDevice
   const locale = await get_locale();
   const { offlineDevices, employees } = get_repositories();
   const devices = await offlineDevices.list_all();
-  const names = new Map<string, string>();
-  for (const number of new Set(devices.map((device) => device.employeeNumber))) {
-    const employee = await employees.find_by_number(number);
-    names.set(number, employee ? `${number} · ${get_employee_full_name(employee)}` : number);
-  }
+  const owners = await employees.list_by_numbers(devices.map((device) => device.employeeNumber));
+  const names = new Map(
+    owners.map((employee) => [employee.employeeNumber, `${employee.employeeNumber} · ${get_employee_full_name(employee)}`]),
+  );
 
   return (
     <>
@@ -79,7 +78,7 @@ export default async function OfflineDevicesPage({ searchParams }: OfflineDevice
               <tbody>
                 {devices.map((device) => (
                   <tr key={device.id}>
-                    <td className={tdClass}>{names.get(device.employeeNumber)}</td>
+                    <td className={tdClass}>{names.get(device.employeeNumber) ?? device.employeeNumber}</td>
                     <td className={tdClass}>{device.platform}</td>
                     <td className={tdClass}>{format_time(device.preparedAt, locale)}</td>
                     <td className={tdClass}>{format_time(device.lastRefreshedAt, locale)}</td>

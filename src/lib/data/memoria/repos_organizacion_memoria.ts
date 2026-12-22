@@ -421,6 +421,10 @@ export function create_organization_repositories(
       async find_by_number(employeeNumber) {
         return find_employee(employeeNumber) ?? null;
       },
+      async list_by_numbers(employeeNumbers) {
+        const numbers = new Set(employeeNumbers);
+        return store.employees.filter((employee) => numbers.has(employee.employeeNumber));
+      },
       async list_by_department(departmentId, options) {
         return store.employees.filter(
           (employee) =>
@@ -572,6 +576,9 @@ export function create_organization_repositories(
       async list_assignments_by_employee(employeeNumber, options) {
         if (options?.onlyCurrent) return list_current_assignments(employeeNumber);
         return store.roleAssignments.filter((a) => a.employeeNumber === employeeNumber);
+      },
+      async list_current_assignments_by_employees(employeeNumbers) {
+        return [...new Set(employeeNumbers)].flatMap((number) => list_current_assignments(number));
       },
       async assign_role(input, actorEmployeeNumber) {
         require_permission(actorEmployeeNumber, "roles:administrar");

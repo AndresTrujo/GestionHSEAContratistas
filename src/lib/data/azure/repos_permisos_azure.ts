@@ -11,6 +11,7 @@ import {
   with_transaction,
   type Queryable,
 } from "./conexion";
+import { get_shared_active_permits, invalidate_active_permits } from "./permisos_activos";
 
 type PermitFields = Record<string, string | number | boolean | null>;
 
@@ -188,6 +189,11 @@ function get_folio_prefix(permit: WorkPermit): string {
   return match?.[1]?.toUpperCase() ?? "PT";
 }
 
+/** Fecha del permiso como texto AAAA-MM-DD: misma regla que `get_permit_date` (fecha_permiso.ts). */
+const permitDateSql = `CASE WHEN JSON_VALUE(p.campos, '$.date') LIKE '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]'
+       THEN JSON_VALUE(p.campos, '$.date')
+       ELSE CONVERT(nvarchar(10), CAST(p.creado_en AT TIME ZONE 'Central Standard Time (Mexico)' AS date), 23) END`;
+
 /** Listado sin trazos de firma (PNG en base64, pesados): los listados no los muestran. */
 async function list_permits(condition: string, params: unknown[]): Promise<WorkPermit[]> {
   const { rows } = await get_db().query<PermitRow>(
@@ -229,18 +235,38 @@ async function get_permit_by_id(id: string): Promise<WorkPermit | null> {
  */
 export function create_permit_repository_azure(): WorkPermitRepository {
   return {
-    async list_by_type(permitTypeSlug) {
-      return list_permits(`p.tipo_permiso_slug = $1 AND JSON_VALUE(p.campos, '$.deletedAt') IS NULL`, [permitTypeSlug]);
+    async list_by_type(permitTypeSlug, filter) {
+      const conditions = [`p.tipo_permiso_slug = $1`, `JSON_VALUE(p.campos, '$.deletedAt') IS NULL`];
+      const params: unknown[] = [permitTypeSlug];
+      const add = (condition: string, value: unknown): void => {
+        params.push(value);
+        conditions.push(`${condition} $${params.length}`);
+      };
+      if (filter?.departmentId !== undefined) add(`p.departamento_id =`, filter.departmentId);
+      if (filter?.from) add(`${permitDateSql} >=`, filter.from);
+      if (filter?.to) add(`${permitDateSql} <=`, filter.to);
+      return list_permits(conditions.join(" AND "), params);
+    },
+    async count_by_type(permitTypeSlug) {
+      const { rows } = await get_db().query<{ total: number | string }>(
+        `SELECT COUNT(*) AS total FROM permisos_trabajo WHERE tipo_permiso_slug = $1`,
+        [permitTypeSlug],
+      );
+      return Number(rows[0]?.total ?? 0);
     },
     async list_active(filter) {
       if (filter.permitTypeSlugs.length === 0 || filter.statuses.length === 0) return [];
-      return list_permits(
-        `p.tipo_permiso_slug IN (SELECT value FROM OPENJSON($1))
+      const condition = `p.tipo_permiso_slug IN (SELECT value FROM OPENJSON($1))
            AND JSON_VALUE(p.campos, '$.deletedAt') IS NULL
-           AND p.estatus IN (SELECT value FROM OPENJSON($2))
-           AND p.actualizado_en >= CAST($3 AS datetimeoffset(3))`,
-        [JSON.stringify(filter.permitTypeSlugs), JSON.stringify(filter.statuses), filter.updatedSince],
-      );
+           AND p.estatus IN (SELECT value FROM OPENJSON($2))`;
+      const params = [JSON.stringify(filter.permitTypeSlugs), JSON.stringify(filter.statuses)];
+      if (filter.updatedSince !== undefined) {
+        return list_permits(`${condition} AND p.actualizado_en >= CAST($3 AS datetimeoffset(3))`, [
+          ...params,
+          filter.updatedSince,
+        ]);
+      }
+      return get_shared_active_permits(params.join("|"), () => list_permits(condition, params));
     },
     get_by_id: get_permit_by_id,
     async find_by_client_id(clientId) {
@@ -262,7 +288,7 @@ export function create_permit_repository_azure(): WorkPermitRepository {
       const providerId = permit.providerId === null ? null : Number(permit.providerId);
 
       try {
-        return await with_transaction(async (db) => {
+        const result = await with_transaction(async (db) => {
           const existing = await db.query(
             `SELECT 1 AS ok FROM permisos_trabajo WITH (UPDLOCK, ROWLOCK) WHERE id = $1`,
             [permit.id],
@@ -358,6 +384,8 @@ export function create_permit_repository_azure(): WorkPermitRepository {
           if (!row) throw new Error("No se pudo crear el permiso");
           return map_permit(row);
         });
+        invalidate_active_permits();
+        return result;
       } catch (error) {
         if (is_foreign_key_violation(error)) {
           throw new ValidationError(

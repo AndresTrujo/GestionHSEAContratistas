@@ -174,6 +174,14 @@ export function create_notification_repository_azure(): NotificationRepository {
       );
       return rows.map(map_log);
     },
+    async list_log_by_permits(permitIds) {
+      if (permitIds.length === 0) return [];
+      const { rows } = await get_db().query<LogRow>(
+        `SELECT * FROM notificaciones_push WHERE permiso_id IN (SELECT value FROM OPENJSON($1)) ORDER BY id`,
+        [JSON.stringify([...new Set(permitIds)])],
+      );
+      return rows.map(map_log);
+    },
     async try_acquire_lease(taskName, instanceId, seconds) {
       // Toma el candado si está vencido o ya es de esta instancia; si no existe, lo crea (un choque de
       // inserción entre instancias lo pierde una de las dos).

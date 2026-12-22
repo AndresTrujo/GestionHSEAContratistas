@@ -22,6 +22,7 @@ import type { ActorIdentity } from "@/domain/acceso";
 import type { ActorType } from "@/domain/auditoria";
 import type {
   ContractorDocument,
+  DocumentHistory,
   DocumentReview,
   DocumentSubject,
   DocumentVersion,
@@ -63,6 +64,7 @@ import {
   taxIdPattern,
 } from "../validaciones";
 import { hash_pii } from "../huella_pii";
+import { compute_semaphore } from "../semaforo";
 import {
   get_db,
   get_sql_error,
@@ -617,9 +619,39 @@ async function get_subject_semaphore_db(
   return { subject, semaphore: row.semaforo, requirements: await list_requirements_db(db, subject) };
 }
 
+/** Requisitos de un colaborador o equipo con lo necesario para calcular su semáforo. */
+type SemaphoreRequirementRow = RequirementRow & {
+  sujeto_id: number;
+  proveedor_id: number;
+  proveedor_estatus: ProviderStatus;
+};
+
 /**
- * Semáforos del personal de varios proveedores con dos consultas (semáforos y requisitos) en lugar de dos por
- * colaborador. Los requisitos se calculan igual que en `list_requirements_db`.
+ * Agrupa los requisitos por sujeto (conserva el orden de las filas) y calcula su semáforo con la misma regla que
+ * las vistas v_semaforo_*: así una sola consulta trae ambas cosas.
+ */
+function build_semaphores(
+  rows: SemaphoreRequirementRow[],
+  make_subject: (id: number) => DocumentSubject,
+): { providerId: number; semaphore: SubjectSemaphore }[] {
+  const groups = new Map<number, SemaphoreRequirementRow[]>();
+  for (const row of rows) {
+    const group = groups.get(row.sujeto_id);
+    if (group) group.push(row);
+    else groups.set(row.sujeto_id, [row]);
+  }
+  return [...groups].flatMap(([id, group]) => {
+    const first = group[0];
+    if (!first) return [];
+    const requirements = group.map(map_requirement);
+    const semaphore = compute_semaphore(requirements.map((item) => item.status), first.proveedor_estatus);
+    return [{ providerId: first.proveedor_id, semaphore: { subject: make_subject(id), semaphore, requirements } }];
+  });
+}
+
+/**
+ * Semáforos del personal de varios proveedores con una sola consulta. Los requisitos se calculan igual que en
+ * `list_requirements_db`.
  */
 async function list_semaphores_by_providers_db(
   db: Queryable,
@@ -627,42 +659,44 @@ async function list_semaphores_by_providers_db(
 ): Promise<Map<number, SubjectSemaphore[]>> {
   const result = new Map<number, SubjectSemaphore[]>(providerIds.map((id) => [id, []]));
   if (providerIds.length === 0) return result;
-  const ids = to_json_ids(providerIds);
-  const [semaphores, requirements] = await Promise.all([
-    db.query<{ empleado_proveedor_id: number; proveedor_id: number; semaforo: Semaphore }>(
-      `SELECT empleado_proveedor_id, proveedor_id, semaforo FROM v_semaforo_empleado_proveedor
-        WHERE proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
-        ORDER BY empleado_proveedor_id`,
-      [ids],
-    ),
-    db.query<RequirementRow & { empleado_proveedor_id: number }>(
-      `SELECT r.empleado_proveedor_id, r.tipo_documento_codigo, r.estado, r.vigente_hasta, de.documento_id, de.version_id
-         FROM v_requisitos_empleado_proveedor r
-         JOIN empleados_proveedor ep ON ep.id = r.empleado_proveedor_id
-         LEFT JOIN v_documentos_estado de
-           ON de.empleado_proveedor_id = r.empleado_proveedor_id
-          AND de.tipo_documento_codigo = r.tipo_documento_codigo
-        WHERE ep.proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
-        ORDER BY r.empleado_proveedor_id, r.tipo_documento_codigo`,
-      [ids],
-    ),
-  ]);
-  const requirementsByEmployee = new Map<number, RequirementState[]>();
-  for (const row of requirements.rows) {
-    const list = requirementsByEmployee.get(row.empleado_proveedor_id) ?? [];
-    list.push(map_requirement(row));
-    requirementsByEmployee.set(row.empleado_proveedor_id, list);
-  }
-  for (const row of semaphores.rows) {
-    const list = result.get(row.proveedor_id) ?? [];
-    list.push({
-      subject: { kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: row.empleado_proveedor_id },
-      semaphore: row.semaforo,
-      requirements: requirementsByEmployee.get(row.empleado_proveedor_id) ?? [],
-    });
-    result.set(row.proveedor_id, list);
+  const { rows } = await db.query<SemaphoreRequirementRow>(
+    `SELECT r.empleado_proveedor_id AS sujeto_id, ep.proveedor_id, p.estatus AS proveedor_estatus,
+            r.tipo_documento_codigo, r.estado, r.vigente_hasta, de.documento_id, de.version_id
+       FROM v_requisitos_empleado_proveedor r
+       JOIN empleados_proveedor ep ON ep.id = r.empleado_proveedor_id
+       JOIN proveedores p ON p.id = ep.proveedor_id
+       LEFT JOIN v_documentos_estado de
+         ON de.empleado_proveedor_id = r.empleado_proveedor_id
+        AND de.tipo_documento_codigo = r.tipo_documento_codigo
+      WHERE ep.proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
+      ORDER BY r.empleado_proveedor_id, r.tipo_documento_codigo`,
+    [to_json_ids(providerIds)],
+  );
+  for (const item of build_semaphores(rows, (id) => ({ kind: "EMPLEADO_PROVEEDOR", providerEmployeeId: id }))) {
+    result.get(item.providerId)?.push(item.semaphore);
   }
   return result;
+}
+
+/** Semáforos de los equipos activos de un proveedor en una sola consulta (mismas reglas que `list_requirements_db`). */
+async function list_equipment_semaphores_db(db: Queryable, providerId: number): Promise<SubjectSemaphore[]> {
+  const { rows } = await db.query<SemaphoreRequirementRow>(
+    `SELECT e.id AS sujeto_id, e.proveedor_id, p.estatus AS proveedor_estatus,
+            td.codigo AS tipo_documento_codigo, COALESCE(de.estado, 'FALTANTE') AS estado,
+            de.vigente_hasta, de.documento_id, de.version_id
+       FROM equipos_proveedor e
+       JOIN proveedores p ON p.id = e.proveedor_id
+       LEFT JOIN tipos_equipo te ON te.codigo = e.tipo_equipo
+       JOIN tipos_documento td
+         ON td.aplica_a = 'EQUIPO' AND td.activo = 1 AND td.obligatorio = 1
+        AND (td.categoria_equipo IS NULL OR td.categoria_equipo = te.categoria)
+       LEFT JOIN v_documentos_estado de
+         ON de.equipo_proveedor_id = e.id AND de.tipo_documento_codigo = td.codigo
+      WHERE e.proveedor_id = $1 AND e.activo = 1
+      ORDER BY e.id, td.codigo`,
+    [providerId],
+  );
+  return build_semaphores(rows, (id) => ({ kind: "EQUIPO", equipmentId: id })).map((item) => item.semaphore);
 }
 
 /** Ids sin repetir como arreglo JSON (OPENJSON): evita el límite de 2100 parámetros de SQL Server. */
@@ -1296,6 +1330,20 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
       async list_semaphores_by_providers(providerIds) {
         return list_semaphores_by_providers_db(get_db(), providerIds);
       },
+      async list_semaphore_levels(providerIds) {
+        if (providerIds.length === 0) return [];
+        const { rows } = await get_db().query<{ empleado_proveedor_id: number; proveedor_id: number; semaforo: Semaphore }>(
+          `SELECT empleado_proveedor_id, proveedor_id, semaforo FROM v_semaforo_empleado_proveedor
+            WHERE proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1))
+            ORDER BY empleado_proveedor_id`,
+          [to_json_ids(providerIds)],
+        );
+        return rows.map((row) => ({
+          providerEmployeeId: row.empleado_proveedor_id,
+          providerId: row.proveedor_id,
+          semaphore: row.semaforo,
+        }));
+      },
       async add_photo(employeeId, input, actor) {
         if (!sha256Pattern.test(input.sha256)) throw new ValidationError("El hash sha256 no es válido");
         return with_transaction(async (db) => {
@@ -1384,6 +1432,15 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         );
         return rows.map(map_equipment);
       },
+      async list_equipment_by_providers(providerIds) {
+        if (providerIds.length === 0) return [];
+        const { rows } = await get_db().query<EquipmentRow>(
+          `SELECT * FROM equipos_proveedor
+            WHERE proveedor_id IN (SELECT CAST(value AS int) FROM OPENJSON($1)) ORDER BY id`,
+          [to_json_ids(providerIds)],
+        );
+        return rows.map(map_equipment);
+      },
       async add_equipment(providerId, input, actor) {
         const equipmentType = require_text(input.equipmentType, "El tipo de equipo").toUpperCase();
         if (!find_equipment_type(equipmentType)) throw new ValidationError("Elige un tipo de equipo de la lista");
@@ -1443,6 +1500,9 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
       },
       async get_semaphore(equipmentId) {
         return get_subject_semaphore_db(get_db(), { kind: "EQUIPO", equipmentId });
+      },
+      async list_semaphores(providerId) {
+        return list_equipment_semaphores_db(get_db(), providerId);
       },
     },
 
@@ -1524,6 +1584,34 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
           [documentId],
         );
         return rows.map(map_review);
+      },
+      async list_history_by_documents(documentIds) {
+        const history: Record<string, DocumentHistory> = {};
+        for (const id of documentIds) history[id] = { versions: [], reviews: [] };
+        const ids = Object.keys(history);
+        if (ids.length === 0) return history;
+        // Los ids son bigint: viajan como texto para no perder precisión.
+        const params = [JSON.stringify(ids)];
+        const [versions, reviews] = await Promise.all([
+          get_db().query<VersionRow>(
+            `SELECT * FROM versiones_documento
+              WHERE documento_id IN (SELECT CAST(value AS bigint) FROM OPENJSON($1))
+              ORDER BY documento_id, numero_version`,
+            params,
+          ),
+          get_db().query<ReviewRow & { documento_id: string }>(
+            `SELECT r.*, v.documento_id, rv.revocado_por, rv.motivo AS motivo_revocacion, rv.revocado_en
+               FROM revisiones_documento r
+               JOIN versiones_documento v ON v.id = r.version_id
+               LEFT JOIN revocaciones_revision rv ON rv.revision_id = r.id
+              WHERE v.documento_id IN (SELECT CAST(value AS bigint) FROM OPENJSON($1))
+              ORDER BY r.id`,
+            params,
+          ),
+        ]);
+        for (const row of versions.rows) history[row.documento_id]?.versions.push(map_version(row));
+        for (const row of reviews.rows) history[row.documento_id]?.reviews.push(map_review(row));
+        return history;
       },
       async upload_version(input, actor) {
         const type = find_document_type(input.documentTypeCode);
@@ -1892,17 +1980,38 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         return rows.map(map_entry);
       },
       async list_history(options) {
+        // Solo se agregan las condiciones que se usan: con "($1 IS NULL OR ...)" el plan guardado sirve mal a todos los casos.
+        const params: unknown[] = [options?.limit ?? 1000];
+        const conditions: string[] = [];
+        const add = (value: unknown, build: (placeholder: string) => string): void => {
+          params.push(value);
+          conditions.push(build(`$${params.length}`));
+        };
+        if (options?.providerId !== undefined) add(options.providerId, (value) => `ep.proveedor_id = ${value}`);
+        // Día local de México como rango sobre la columna (usa el índice por ingreso_en; antes se convertía cada fila).
+        if (options?.from) {
+          add(options.from, (value) => `r.ingreso_en >= (CAST(CAST(${value} AS date) AS datetime2) AT TIME ZONE 'Central Standard Time (Mexico)')`);
+        }
+        if (options?.to) {
+          add(
+            options.to,
+            (value) => `r.ingreso_en < (DATEADD(day, 1, CAST(CAST(${value} AS date) AS datetime2)) AT TIME ZONE 'Central Standard Time (Mexico)')`,
+          );
+        }
+        if (options?.activeSince) {
+          add(
+            options.activeSince,
+            (value) => `(r.ingreso_en >= CAST(${value} AS datetimeoffset(3))
+                      OR r.salida_en >= CAST(${value} AS datetimeoffset(3))
+                      OR (r.salida_en IS NULL AND r.resultado = 'PERMITIDO'))`,
+          );
+        }
         const { rows } = await get_db().query<EntryRow>(
-          `SELECT TOP ($4) r.* FROM registros_ingreso r
+          `SELECT TOP ($1) r.* FROM registros_ingreso r
              JOIN empleados_proveedor ep ON ep.id = r.empleado_proveedor_id
-            WHERE (CAST($1 AS int) IS NULL OR ep.proveedor_id = $1)
-              -- Día local de México como rango sobre la columna (usa el índice por ingreso_en; antes se convertía cada fila).
-              AND (CAST($2 AS date) IS NULL
-                   OR r.ingreso_en >= (CAST(CAST($2 AS date) AS datetime2) AT TIME ZONE 'Central Standard Time (Mexico)'))
-              AND (CAST($3 AS date) IS NULL
-                   OR r.ingreso_en < (DATEADD(day, 1, CAST(CAST($3 AS date) AS datetime2)) AT TIME ZONE 'Central Standard Time (Mexico)'))
+            ${conditions.length > 0 ? `WHERE ${conditions.join(" AND ")}` : ""}
             ORDER BY r.ingreso_en DESC`,
-          [options?.providerId ?? null, options?.from ?? null, options?.to ?? null, options?.limit ?? 1000],
+          params,
         );
         return rows.map(map_entry);
       },

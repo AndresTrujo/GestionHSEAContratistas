@@ -20,6 +20,7 @@ import { format_date } from "@/lib/administracion/etiquetas";
 import { get_contractor_type_label } from "@/lib/contratistas/textos";
 import { require_employee_permission } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
+import { map_in_batches } from "@/lib/lotes";
 import { get_translator } from "@/lib/idioma/idioma";
 
 interface ProviderAdministrationPageProps {
@@ -49,8 +50,8 @@ export default async function ProviderAdministrationPage({ params }: ProviderAdm
     repositories.providerEmployees.list_employees(providerId),
   ]);
   const credentials = requireSigningPin
-    ? await Promise.all(
-        users.map((user) => repositories.credentials.get_credential({ kind: "USUARIO_PROVEEDOR", providerUserId: user.id })),
+    ? await map_in_batches(users, (user) =>
+        repositories.credentials.get_credential({ kind: "USUARIO_PROVEEDOR", providerUserId: user.id }),
       )
     : [];
   const returnPath = `/administracion/proveedores/${providerId}`;
