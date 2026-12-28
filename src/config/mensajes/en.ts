@@ -317,7 +317,7 @@ export const en: Messages = {
       "Register your company. HSEA will validate it and give you your username and password to add your staff and upload their documents.",
     submit: "Submit registration",
     name: "Company legal name",
-    taxId: "Company RFC (tax ID)",
+    taxId: "Company tax ID (Mexican RFC or US EIN)",
     imss: "IMSS employer registration (optional)",
     contactLegend: "Contact person (account administrator)",
     firstName: "First name(s)",

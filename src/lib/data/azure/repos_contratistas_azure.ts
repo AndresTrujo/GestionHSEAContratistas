@@ -58,10 +58,10 @@ import {
   curpPattern,
   emailPattern,
   nssPattern,
+  normalize_tax_id,
   optional_text,
   require_text,
   sha256Pattern,
-  taxIdPattern,
 } from "../validaciones";
 import { hash_pii } from "../huella_pii";
 import { compute_semaphore } from "../semaforo";
@@ -807,9 +807,8 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
     providers: {
       async register_provider(input) {
         const name = require_text(input.name, "La razón social");
-        const taxId = require_text(input.taxId, "El RFC").toUpperCase();
+        const taxId = normalize_tax_id(input.taxId);
         const contactEmail = require_text(input.contactEmail, "El correo de contacto");
-        if (!taxIdPattern.test(taxId)) throw new ValidationError("El RFC no tiene un formato válido");
         if (!emailPattern.test(contactEmail)) throw new ValidationError("El correo no es válido");
         const types = [...new Set(input.contractorTypes)];
         if (types.length === 0) throw new ValidationError("Indica al menos un tipo de contratista");
@@ -867,7 +866,7 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
           });
         } catch (error) {
           if (is_unique_violation(error)) {
-            throw new ValidationError("Ya existe un proveedor con ese RFC");
+            throw new ValidationError("Ya existe un proveedor con ese RFC o EIN");
           }
           throw error;
         }

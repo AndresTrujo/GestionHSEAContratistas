@@ -338,7 +338,7 @@ CREATE INDEX idx_capacitaciones_empleado_curso ON dbo.capacitaciones(no_empleado
 CREATE TABLE dbo.proveedores (
   id                      int IDENTITY(1,1) NOT NULL PRIMARY KEY,
   razon_social            nvarchar(300) NOT NULL,
-  rfc                     nvarchar(450) NOT NULL,
+  rfc                     nvarchar(450) NOT NULL,           -- RFC, o EIN (XX-XXXXXXX) si es de EE. UU.
   registro_patronal_imss  nvarchar(450) NULL,
   correo_contacto         nvarchar(450) NOT NULL,
   telefono                nvarchar(100) NULL,

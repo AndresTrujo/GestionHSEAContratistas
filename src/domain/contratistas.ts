@@ -17,7 +17,7 @@ export type ProviderStatus = "PENDIENTE_VALIDACION" | "ACTIVO" | "SUSPENDIDO";
 export interface Provider extends AuditMetadata {
   id: number;
   name: string;
-  taxId: string; // RFC
+  taxId: string; // RFC, o EIN (XX-XXXXXXX) si es de EE. UU.
   imssEmployerRegistration: string | null;
   contactEmail: string;
   phone: string | null;
