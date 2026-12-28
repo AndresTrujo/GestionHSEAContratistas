@@ -323,7 +323,7 @@ export const es = {
       "Registra a tu empresa. HSEA la validará y te entregará tu usuario y contraseña para dar de alta a tu personal y cargar su documentación.",
     submit: "Enviar registro",
     name: "Razón social",
-    taxId: "RFC de la empresa",
+    taxId: "RFC de la empresa (o EIN si es de EE. UU.)",
     imss: "Registro patronal del IMSS (opcional)",
     contactLegend: "Responsable (administrador de la cuenta)",
     firstName: "Nombre(s)",
