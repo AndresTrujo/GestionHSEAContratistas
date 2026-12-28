@@ -143,3 +143,26 @@ describe("semáforo del colaborador", () => {
     await expect(repositories.documents.review_version({ versionId, result: "RECHAZADO", reason: null }, reviewerNumber)).rejects.toThrow(/motivo/i);
   });
 });
+
+describe("personal extranjero", () => {
+  const foreigner = {
+    firstName: "John",
+    middleName: null,
+    paternalSurname: "Smith",
+    maternalSurname: null,
+    curp: null,
+    nss: null,
+    passport: "a12345678",
+    jobTitle: "Welder",
+  };
+
+  it("se da de alta con pasaporte, guardado como huella, y no se repite", async () => {
+    const actor = { kind: "EMPLEADO" as const, employeeNumber: firstAdminEmployeeNumber };
+    const created = await repositories.providerEmployees.add_employee(providerId, foreigner, actor);
+    expect(created).toMatchObject({ curp: null, nss: null });
+    expect(created.passport).toMatch(/^[0-9a-f]{64}$/);
+    await expect(
+      repositories.providerEmployees.add_employee(providerId, { ...foreigner, passport: "A1234-5678" }, actor),
+    ).rejects.toThrow("Ya existe un colaborador con ese pasaporte");
+  });
+});

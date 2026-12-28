@@ -11,6 +11,7 @@ import {
   thClass,
 } from "@/components/administracion/estilos";
 import { DocumentPanel } from "@/components/contratistas/DocumentPanel";
+import { EmployeeIdentityFields } from "@/components/contratistas/EmployeeIdentityFields";
 import { InactiveBadge, SemaphoreBadge } from "@/components/contratistas/SemaphoreBadge";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
 import { DisclosureCard } from "@/components/ui/DisclosureCard";
@@ -384,14 +385,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
               </fieldset>
               <fieldset className="grid gap-3 sm:grid-cols-2">
                 <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.common.identification")}</legend>
-                <div>
-                  <label htmlFor="curp" className={labelClass}>{t("contractors.staff.curp")}</label>
-                  <input id="curp" name="curp" required maxLength={18} className={`${inputClass} uppercase`} />
-                </div>
-                <div>
-                  <label htmlFor="nss" className={labelClass}>{t("contractors.staff.nss")}</label>
-                  <input id="nss" name="nss" required inputMode="numeric" maxLength={11} className={inputClass} />
-                </div>
+                <EmployeeIdentityFields />
               </fieldset>
               <fieldset className="space-y-3">
                 <legend className="mb-2 text-sm font-bold uppercase tracking-wide text-neutral-dark">{t("contractors.staff.jobAndWork")}</legend>

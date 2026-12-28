@@ -62,7 +62,7 @@
 --   text libre -> nvarchar(max); boolean -> bit; jsonb -> nvarchar(max) con
 --   CHECK (ISJSON(col) = 1); timestamptz -> datetimeoffset(3).
 -- Las restricciones UNIQUE llevan nombre explícito estilo PostgreSQL
---   (<tabla>_<columna>_key; excepción: uq_empleados_proveedor_nss/_curp): los repos comparan el texto del error con él.
+--   (<tabla>_<columna>_key; excepción: uq_empleados_proveedor_nss/_curp/_pasaporte): los repos comparan el texto del error con él.
 -- =====================================================================
 
 SET ANSI_NULLS ON;
@@ -387,8 +387,9 @@ CREATE TABLE dbo.empleados_proveedor (
   segundo_nombre          nvarchar(300) NULL,
   apellido_paterno        nvarchar(300) NOT NULL,
   apellido_materno        nvarchar(300) NULL,
-  curp                    nvarchar(450) NOT NULL,
-  nss                     nvarchar(450) NOT NULL,           -- número de seguridad social IMSS
+  curp                    nvarchar(450) NULL,
+  nss                     nvarchar(450) NULL,               -- número de seguridad social IMSS
+  pasaporte               nvarchar(450) NULL,               -- personal extranjero: sustituye a CURP y NSS
   puesto                  nvarchar(450) NOT NULL,
   activo                  bit NOT NULL DEFAULT 1,
   fecha_baja              date NULL,
@@ -396,10 +397,16 @@ CREATE TABLE dbo.empleados_proveedor (
   creado_por              nvarchar(450) NULL,
   actualizado_en          datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
   actualizado_por         nvarchar(450) NULL,
-  CONSTRAINT uq_empleados_proveedor_curp UNIQUE (curp),
-  CONSTRAINT uq_empleados_proveedor_nss UNIQUE (nss),
+  CONSTRAINT ck_empleados_proveedor_identificacion CHECK (
+    (pasaporte IS NULL AND curp IS NOT NULL AND nss IS NOT NULL)
+    OR (pasaporte IS NOT NULL AND curp IS NULL AND nss IS NULL)
+  ),
   CHECK (fecha_baja IS NULL OR activo = 0)
 );
+-- Índices filtrados: un UNIQUE normal de SQL Server solo admite un NULL.
+CREATE UNIQUE INDEX uq_empleados_proveedor_curp ON dbo.empleados_proveedor(curp) WHERE curp IS NOT NULL;
+CREATE UNIQUE INDEX uq_empleados_proveedor_nss ON dbo.empleados_proveedor(nss) WHERE nss IS NOT NULL;
+CREATE UNIQUE INDEX uq_empleados_proveedor_pasaporte ON dbo.empleados_proveedor(pasaporte) WHERE pasaporte IS NOT NULL;
 CREATE INDEX idx_empleados_proveedor_proveedor ON dbo.empleados_proveedor(proveedor_id);
 
 -- Trabajos específicos que el colaborador va a realizar; cada uno exige su DC-3.

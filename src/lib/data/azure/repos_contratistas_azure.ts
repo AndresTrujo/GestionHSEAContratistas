@@ -55,9 +55,8 @@ import { get_signer_actor_id } from "../identidad";
 import type { DataRepositories } from "../repositorios";
 import {
   assert_valid_date,
-  curpPattern,
   emailPattern,
-  nssPattern,
+  normalize_employee_identity,
   normalize_tax_id,
   optional_text,
   require_text,
@@ -158,8 +157,9 @@ interface EmployeeRow extends ProviderAuditCols {
   segundo_nombre: string | null;
   apellido_paterno: string;
   apellido_materno: string | null;
-  curp: string;
-  nss: string;
+  curp: string | null;
+  nss: string | null;
+  pasaporte: string | null;
   puesto: string;
   activo: boolean;
   fecha_baja: string | null;
@@ -313,6 +313,7 @@ function map_employee(row: EmployeeRow): ProviderEmployee {
     maternalSurname: row.apellido_materno,
     curp: row.curp,
     nss: row.nss,
+    passport: row.pasaporte,
     jobTitle: row.puesto,
     active: row.activo,
     terminationDate: row.fecha_baja,
@@ -741,21 +742,18 @@ async function create_employee_db(
   input: NewProviderEmployeeInput,
   actor: ActorIdentity,
 ): Promise<ProviderEmployee> {
-  const curp = require_text(input.curp, "La CURP").toUpperCase();
-  const nss = require_text(input.nss, "El NSS").replace(/\s+/g, "");
-  if (!curpPattern.test(curp)) throw new ValidationError("La CURP no tiene un formato válido");
-  if (!nssPattern.test(nss)) throw new ValidationError("El NSS debe tener 11 dígitos");
+  const identity = normalize_employee_identity(input);
   const workTypes = validate_work_types(input.workTypes ?? []);
   const actorId = get_signer_actor_id(actor);
 
-  // Cada alta va en su propio punto de guardado: un rechazo (CURP/NSS repetido) no tumba el resto de una carga masiva.
+  // Cada alta va en su propio punto de guardado: un rechazo (CURP/NSS/pasaporte repetido) no tumba el resto de una carga masiva.
   await db.query("SAVE TRANSACTION alta_colaborador");
   try {
     const { rows } = await db.query<{ id: number }>(
       `INSERT INTO empleados_proveedor
          (proveedor_id, primer_nombre, segundo_nombre, apellido_paterno, apellido_materno,
-          curp, nss, puesto, creado_por, actualizado_por)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $9);
+          curp, nss, pasaporte, puesto, creado_por, actualizado_por)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $10);
        SELECT CAST(SCOPE_IDENTITY() AS int) AS id`,
       [
         providerId,
@@ -763,8 +761,9 @@ async function create_employee_db(
         optional_text(input.middleName),
         require_text(input.paternalSurname, "El apellido paterno"),
         optional_text(input.maternalSurname),
-        hash_pii("curp", curp),
-        hash_pii("nss", nss),
+        identity.curp && hash_pii("curp", identity.curp),
+        identity.nss && hash_pii("nss", identity.nss),
+        identity.passport && hash_pii("pasaporte", identity.passport),
         require_text(input.jobTitle, "El puesto"),
         actorId,
       ],
@@ -781,17 +780,21 @@ async function create_employee_db(
     await append_audit_db(db, to_audit_actor(actor), "crear", "empleados_proveedor", String(id), {
       providerId,
       workTypes: workTypes.join(","),
+      identification: identity.passport ? "PASAPORTE" : "CURP_NSS",
     });
     return await get_employee_or_throw(db, id);
   } catch (error) {
     // Si la transacción ya no admite el retroceso (error de trigger), se propaga el error original.
     await db.query("ROLLBACK TRANSACTION alta_colaborador").catch(() => undefined);
     if (is_unique_violation(error)) {
-      // Restricciones esperadas: uq_empleados_proveedor_nss y uq_empleados_proveedor_curp.
+      // Índices únicos esperados: uq_empleados_proveedor_nss, _curp y _pasaporte.
+      const detail = get_sql_error(error).message.toLowerCase();
       throw new ValidationError(
-        get_sql_error(error).message.toLowerCase().includes("uq_empleados_proveedor_nss")
+        detail.includes("uq_empleados_proveedor_nss")
           ? "Ya existe un colaborador con ese NSS"
-          : "Ya existe un colaborador con esa CURP",
+          : detail.includes("uq_empleados_proveedor_pasaporte")
+            ? "Ya existe un colaborador con ese pasaporte"
+            : "Ya existe un colaborador con esa CURP",
       );
     }
     throw error;

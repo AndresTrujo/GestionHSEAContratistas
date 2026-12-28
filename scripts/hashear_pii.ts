@@ -5,6 +5,7 @@
  *   npm run db:hashear_pii
  *
  * Correrlo una vez, después de desplegar la versión que guarda huellas; antes de eso, hacer un respaldo.
+ * El personal con pasaporte se omite: su huella se guarda desde el alta.
  * Un valor en claro con formato inválido se reporta y se deja como está.
  */
 import { close_pool, get_db, with_transaction } from "../src/lib/data/azure/conexion";
@@ -32,7 +33,7 @@ async function main(): Promise<void> {
   }
 
   try {
-    const { rows } = await get_db().query<EmployeeIdentityRow>(`SELECT id, curp, nss FROM empleados_proveedor ORDER BY id`);
+    const { rows } = await get_db().query<EmployeeIdentityRow>(`SELECT id, curp, nss FROM empleados_proveedor WHERE pasaporte IS NULL ORDER BY id`);
     let converted = 0;
     let skipped = 0;
     await with_transaction(async (db) => {
