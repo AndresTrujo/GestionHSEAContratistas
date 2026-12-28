@@ -495,8 +495,12 @@ CREATE TABLE dbo.tipos_documento (
   activo                  bit NOT NULL DEFAULT 1,
   -- Solo para documentos de equipo: categoría de tipos_equipo a la que se exige; NULL = a todas (p. ej. el seguro).
   categoria_equipo        nvarchar(10) NULL CHECK (categoria_equipo IN (N'EQUIPO', N'UNIDAD')),
+  -- Solo para documentos de colaborador: NACIONAL (CURP y NSS) o EXTRANJERO (pasaporte); NULL = a todos.
+  origen_colaborador      nvarchar(10) NULL
+    CONSTRAINT ck_tipos_documento_origen_colaborador CHECK (origen_colaborador IN (N'NACIONAL', N'EXTRANJERO')),
   CHECK (tipo_trabajo_codigo IS NULL OR (aplica_a = N'EMPLEADO' AND obligatorio = 0)),
-  CHECK (categoria_equipo IS NULL OR aplica_a = N'EQUIPO')
+  CHECK (categoria_equipo IS NULL OR aplica_a = N'EQUIPO'),
+  CONSTRAINT ck_tipos_documento_origen_aplica CHECK (origen_colaborador IS NULL OR aplica_a = N'EMPLEADO')
 );
 
 -- Un "expediente" por sujeto y tipo de documento; las versiones cuelgan de él.
@@ -1043,7 +1047,7 @@ CREATE VIEW dbo.v_documentos_estado AS
 GO
 
 -- Requisitos de cada colaborador activo: los obligatorios + el DC-3 de cada
--- trabajo específico declarado + los documentos del proveedor (persona moral).
+-- trabajo específico declarado (según su origen: alta del IMSS o seguro médico) + los documentos del proveedor (persona moral).
 -- Sin documento => FALTANTE.
 CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
   SELECT ep.id AS empleado_proveedor_id, td.codigo AS tipo_documento_codigo,
@@ -1056,6 +1060,8 @@ CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
                       WHERE t.empleado_proveedor_id = ep.id
                         AND t.retirado_en IS NULL
                         AND t.tipo_trabajo_codigo = td.tipo_trabajo_codigo))
+     AND (td.origen_colaborador IS NULL
+          OR td.origen_colaborador = CASE WHEN ep.pasaporte IS NULL THEN N'NACIONAL' ELSE N'EXTRANJERO' END)
     LEFT JOIN dbo.v_documentos_estado de
       ON de.tipo_documento_codigo = td.codigo
      AND ((td.aplica_a = N'EMPLEADO'  AND de.empleado_proveedor_id = ep.id)
@@ -1739,6 +1745,12 @@ INSERT INTO dbo.tipos_documento
   (N'DC3_CALIENTES',  N'DC-3 trabajos calientes',                N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'CALIENTES',  N'contratistas:revisar_documentos'),
   (N'DC3_ALTURAS',    N'DC-3 trabajos en alturas',               N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'ALTURAS',    N'contratistas:revisar_documentos'),
   (N'DC3_CONFINADOS', N'DC-3 espacios confinados',               N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'CONFINADOS', N'contratistas:revisar_documentos');
+
+-- El personal extranjero (con pasaporte) entrega seguro médico en lugar del alta del IMSS.
+INSERT INTO dbo.tipos_documento
+  (codigo, nombre, aplica_a, categoria, obligatorio, vigencia_meses, tipo_trabajo_codigo, permiso_revision, origen_colaborador) VALUES
+  (N'SEGURO_MEDICO', N'Comprobante de seguro médico (vigente)', N'EMPLEADO', N'CERTIFICACION', 1, 12, NULL, N'contratistas:revisar_documentos', N'EXTRANJERO');
+UPDATE dbo.tipos_documento SET origen_colaborador = N'NACIONAL' WHERE codigo = N'IMSS_ALTA';
 GO
 
 -- Equipos motorizados: los documentos obligatorios dependen de la categoría del tipo de equipo.

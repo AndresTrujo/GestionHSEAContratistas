@@ -2,6 +2,7 @@ import {
   allowedDocumentMimeTypes,
   find_document_type,
   is_work_type_code,
+  list_required_employee_documents,
   list_required_equipment_documents,
   maxDocumentFileBytes,
   type DocumentTypeDefinition,
@@ -726,7 +727,14 @@ async function is_type_required_db(
     return list_required_equipment_documents(category).some((item) => item.code === type.code);
   }
   if (subject.kind === "PROVEEDOR") return type.appliesTo === "PROVEEDOR" && type.mandatory;
-  if (type.mandatory) return type.appliesTo === "EMPLEADO_PROVEEDOR";
+  if (type.mandatory) {
+    const { rows } = await db.query<{ pasaporte: string | null }>(
+      `SELECT pasaporte FROM empleados_proveedor WHERE id = $1`,
+      [subject.providerEmployeeId],
+    );
+    const origin = rows[0]?.pasaporte ? "EXTRANJERO" : "NACIONAL";
+    return list_required_employee_documents(origin).some((item) => item.code === type.code);
+  }
   if (!type.workTypeCode) return false;
   const { rows } = await db.query(
     `SELECT 1 AS ok FROM empleado_proveedor_trabajos

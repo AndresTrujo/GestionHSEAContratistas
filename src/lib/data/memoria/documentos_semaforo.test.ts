@@ -96,7 +96,7 @@ describe("semáforo del colaborador", () => {
 
   it("con todo cargado y sin revisar está en amarillo, y en verde al aprobarse todo", async () => {
     // Los del colaborador + los del proveedor, que también cuentan para el semáforo de su personal.
-    const mandatory = documentTypes.filter((type) => type.appliesTo !== "EQUIPO" && type.mandatory);
+    const mandatory = documentTypes.filter((type) => type.appliesTo !== "EQUIPO" && type.mandatory && type.workerOrigin !== "EXTRANJERO");
     const versionIds: string[] = [];
     for (const type of mandatory) versionIds.push(await upload(type.code));
     expect(await get_semaphore()).toBe("AMARILLO");
@@ -155,6 +155,22 @@ describe("personal extranjero", () => {
     passport: "a12345678",
     jobTitle: "Welder",
   };
+
+  it("entrega seguro médico en lugar del alta del IMSS", async () => {
+    const worker = await repositories.providerEmployees.add_employee(providerId, { ...foreigner, passport: "B7654321" }, admin);
+    const get_codes = async (id: number) =>
+      (await repositories.providerEmployees.get_semaphore(id))?.requirements.map((item) => item.documentTypeCode);
+
+    const foreignCodes = await get_codes(worker.id);
+    expect(foreignCodes).toContain("SEGURO_MEDICO");
+    expect(foreignCodes).toContain("EXAMEN_MEDICO");
+    expect(foreignCodes).not.toContain("IMSS_ALTA");
+
+    const nationalCodes = await get_codes(providerEmployeeId);
+    expect(nationalCodes).toContain("IMSS_ALTA");
+    expect(nationalCodes).not.toContain("SEGURO_MEDICO");
+    await expect(upload("SEGURO_MEDICO")).rejects.toThrow();
+  });
 
   it("se da de alta con pasaporte, guardado como huella, y no se repite", async () => {
     const actor = { kind: "EMPLEADO" as const, employeeNumber: firstAdminEmployeeNumber };

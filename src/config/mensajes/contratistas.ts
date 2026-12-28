@@ -81,6 +81,7 @@ export const contratistasEs = {
     },
     documentTypes: {
       IMSS_ALTA: "Alta / datos del IMSS",
+      SEGURO_MEDICO: "Comprobante de seguro médico (vigente)",
       IMSS_PAGO_PROVEEDOR: "Comprobante de pago del IMSS",
       EXAMEN_MEDICO: "Examen y certificado médico (anual)",
       INDUCCION: "Curso de inducción (vigencia 2 años)",
@@ -556,6 +557,7 @@ export const contratistasEn: typeof contratistasEs = {
     },
     documentTypes: {
       IMSS_ALTA: "IMSS registration / details",
+      SEGURO_MEDICO: "Proof of health insurance (current)",
       IMSS_PAGO_PROVEEDOR: "IMSS payment receipt",
       EXAMEN_MEDICO: "Medical exam and certificate (annual)",
       INDUCCION: "Induction course (valid for 2 years)",

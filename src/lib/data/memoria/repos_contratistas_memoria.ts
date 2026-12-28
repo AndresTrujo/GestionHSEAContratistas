@@ -3,6 +3,7 @@ import {
   documentTypes,
   find_document_type,
   is_work_type_code,
+  list_required_employee_documents,
   list_required_equipment_documents,
   maxDocumentFileBytes,
   type DocumentTypeDefinition,
@@ -152,11 +153,16 @@ function list_required_types(store: ContractorStore, subject: DocumentSubject): 
   }
   const employee = store.employees.find((e) => e.id === subject.providerEmployeeId);
   const declared: WorkTypeCode[] = employee?.workTypes ?? [];
-  return documentTypes.filter(
-    (type) =>
-      type.appliesTo === "EMPLEADO_PROVEEDOR" &&
-      (type.mandatory || (type.workTypeCode !== null && declared.includes(type.workTypeCode))),
-  );
+  return [
+    ...list_required_employee_documents(employee?.passport ? "EXTRANJERO" : "NACIONAL"),
+    ...documentTypes.filter(
+      (type) =>
+        type.appliesTo === "EMPLEADO_PROVEEDOR" &&
+        !type.mandatory &&
+        type.workTypeCode !== null &&
+        declared.includes(type.workTypeCode),
+    ),
+  ];
 }
 
 function evaluate_requirement(

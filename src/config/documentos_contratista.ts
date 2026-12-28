@@ -16,6 +16,7 @@ export function is_work_type_code(value: string): value is WorkTypeCode {
 
 export type DocumentTypeCode =
   | "IMSS_ALTA"
+  | "SEGURO_MEDICO"
   | "IMSS_PAGO_PROVEEDOR"
   | "EXAMEN_MEDICO"
   | "INDUCCION"
@@ -33,6 +34,9 @@ export type DocumentTypeCode =
 
 export type DocumentSubjectKind = "EMPLEADO_PROVEEDOR" | "EQUIPO" | "PROVEEDOR";
 
+/** Cómo se identificó el colaborador: CURP y NSS (nacional) o pasaporte (extranjero). */
+export type WorkerOrigin = "NACIONAL" | "EXTRANJERO";
+
 export interface DocumentTypeDefinition {
   code: DocumentTypeCode;
   label: string;
@@ -46,6 +50,8 @@ export interface DocumentTypeDefinition {
   workTypeCode: WorkTypeCode | null;
   /** Solo para equipos: categoría a la que se exige. Omitido = a todas (p. ej. el seguro). */
   equipmentCategory?: EquipmentCategory;
+  /** Solo para colaboradores: origen al que se exige. Omitido = a todos. */
+  workerOrigin?: WorkerOrigin;
   /** Permiso que debe tener quien revisa (el médico es distinto del de HSEA). */
   reviewPermission: PermissionCode;
 }
@@ -60,6 +66,19 @@ export const documentTypes: DocumentTypeDefinition[] = [
     mandatory: true,
     validityMonths: null,
     workTypeCode: null,
+    workerOrigin: "NACIONAL",
+    reviewPermission: "contratistas:revisar_documentos",
+  },
+  {
+    // Personal extranjero (con pasaporte): sustituye al alta del IMSS.
+    code: "SEGURO_MEDICO",
+    label: "Comprobante de seguro médico (vigente)",
+    appliesTo: "EMPLEADO_PROVEEDOR",
+    category: "CERTIFICACION",
+    mandatory: true,
+    validityMonths: 12,
+    workTypeCode: null,
+    workerOrigin: "EXTRANJERO",
     reviewPermission: "contratistas:revisar_documentos",
   },
   {
@@ -212,6 +231,16 @@ export function list_required_equipment_documents(category: EquipmentCategory | 
       type.appliesTo === "EQUIPO" &&
       type.mandatory &&
       (type.equipmentCategory === undefined || type.equipmentCategory === category),
+  );
+}
+
+/** Documentos obligatorios de un colaborador según su origen (sin los DC-3, que dependen de sus trabajos). */
+export function list_required_employee_documents(origin: WorkerOrigin): DocumentTypeDefinition[] {
+  return documentTypes.filter(
+    (type) =>
+      type.appliesTo === "EMPLEADO_PROVEEDOR" &&
+      type.mandatory &&
+      (type.workerOrigin === undefined || type.workerOrigin === origin),
   );
 }
 
