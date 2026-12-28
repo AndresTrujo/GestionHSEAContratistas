@@ -1,7 +1,7 @@
 import { createHmac } from "node:crypto";
 
 /**
- * CURP y NSS no se guardan en claro: se guarda su huella (HMAC-SHA256 con la llave `PII_HASH_KEY`, en hex).
+ * CURP, NSS y pasaporte no se guardan en claro: se guarda su huella (HMAC-SHA256 con la llave `PII_HASH_KEY`, en hex).
  * La huella es determinista, así que sigue sirviendo para impedir duplicados (restricción UNIQUE) y para
  * comprobar un valor conocido, pero no permite leer el dato. Con una llave aparte (no solo un hash simple) no
  * se pueden recorrer los ~10^11 NSS posibles para recuperarlos aunque se filtre la base de datos.
@@ -9,7 +9,7 @@ import { createHmac } from "node:crypto";
  * Perder o cambiar la llave invalida las huellas guardadas (los duplicados dejarían de detectarse): debe
  * respaldarse junto con la configuración del servidor.
  */
-export type PiiKind = "curp" | "nss";
+export type PiiKind = "curp" | "nss" | "pasaporte";
 
 export const piiHashLength = 64;
 
@@ -25,7 +25,7 @@ function get_key(): string {
   return developmentKey;
 }
 
-/** Huella de un valor ya normalizado (CURP en mayúsculas, NSS sin espacios). El tipo entra en el cálculo. */
+/** Huella de un valor ya normalizado (CURP y pasaporte en mayúsculas, NSS sin espacios). El tipo entra en el cálculo. */
 export function hash_pii(kind: PiiKind, normalizedValue: string): string {
   return createHmac("sha256", get_key()).update(`${kind}:${normalizedValue}`).digest("hex");
 }

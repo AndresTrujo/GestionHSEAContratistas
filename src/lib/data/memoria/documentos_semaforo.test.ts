@@ -96,7 +96,7 @@ describe("semáforo del colaborador", () => {
 
   it("con todo cargado y sin revisar está en amarillo, y en verde al aprobarse todo", async () => {
     // Los del colaborador + los del proveedor, que también cuentan para el semáforo de su personal.
-    const mandatory = documentTypes.filter((type) => type.appliesTo !== "EQUIPO" && type.mandatory);
+    const mandatory = documentTypes.filter((type) => type.appliesTo !== "EQUIPO" && type.mandatory && type.workerOrigin !== "EXTRANJERO");
     const versionIds: string[] = [];
     for (const type of mandatory) versionIds.push(await upload(type.code));
     expect(await get_semaphore()).toBe("AMARILLO");
@@ -141,5 +141,83 @@ describe("semáforo del colaborador", () => {
   it("un rechazo exige motivo", async () => {
     const versionId = await upload("INDUCCION");
     await expect(repositories.documents.review_version({ versionId, result: "RECHAZADO", reason: null }, reviewerNumber)).rejects.toThrow(/motivo/i);
+  });
+});
+
+describe("personal extranjero", () => {
+  const foreigner = {
+    firstName: "John",
+    middleName: null,
+    paternalSurname: "Smith",
+    maternalSurname: null,
+    curp: null,
+    nss: null,
+    passport: "a12345678",
+    jobTitle: "Welder",
+  };
+
+  it("entrega seguro médico en lugar del alta del IMSS", async () => {
+    const worker = await repositories.providerEmployees.add_employee(providerId, { ...foreigner, passport: "B7654321" }, admin);
+    const get_codes = async (id: number) =>
+      (await repositories.providerEmployees.get_semaphore(id))?.requirements.map((item) => item.documentTypeCode);
+
+    const foreignCodes = await get_codes(worker.id);
+    expect(foreignCodes).toContain("SEGURO_MEDICO");
+    expect(foreignCodes).toContain("EXAMEN_MEDICO");
+    expect(foreignCodes).not.toContain("IMSS_ALTA");
+
+    const nationalCodes = await get_codes(providerEmployeeId);
+    expect(nationalCodes).toContain("IMSS_ALTA");
+    expect(nationalCodes).not.toContain("SEGURO_MEDICO");
+    await expect(upload("SEGURO_MEDICO")).rejects.toThrow();
+  });
+
+  it("se da de alta con pasaporte, guardado como huella, y no se repite", async () => {
+    const actor = { kind: "EMPLEADO" as const, employeeNumber: firstAdminEmployeeNumber };
+    const created = await repositories.providerEmployees.add_employee(providerId, foreigner, actor);
+    expect(created).toMatchObject({ curp: null, nss: null });
+    expect(created.passport).toMatch(/^[0-9a-f]{64}$/);
+    await expect(
+      repositories.providerEmployees.add_employee(providerId, { ...foreigner, passport: "A1234-5678" }, actor),
+    ).rejects.toThrow("Ya existe un colaborador con ese pasaporte");
+  });
+
+  it("un proveedor con EIN no debe el pago del IMSS, y su personal llega a verde sin él", async () => {
+    const provider = await repositories.providers.register_provider({
+      name: "Foreign Provider LLC",
+      taxId: "12-3456789",
+      imssEmployerRegistration: null,
+      contactEmail: "contact@example.com",
+      phone: null,
+      contractorTypes: ["MANTENIMIENTO"],
+      contactFirstName: "Jane",
+      contactPaternalSurname: "Doe",
+      contactMaternalSurname: null,
+    });
+    await repositories.providers.set_provider_status(provider.id, "ACTIVO", null, firstAdminEmployeeNumber);
+    expect(await repositories.documents.list_requirements({ kind: "PROVEEDOR", providerId: provider.id })).toEqual([]);
+    const national = await repositories.documents.list_requirements({ kind: "PROVEEDOR", providerId });
+    expect(national.map((item) => item.documentTypeCode)).toContain("IMSS_PAGO_PROVEEDOR");
+
+    const worker = await repositories.providerEmployees.add_employee(provider.id, { ...foreigner, passport: "C1112223" }, admin);
+    const subject = { kind: "EMPLEADO_PROVEEDOR" as const, providerEmployeeId: worker.id };
+    for (const documentTypeCode of ["SEGURO_MEDICO", "EXAMEN_MEDICO", "INDUCCION"] as const) {
+      const { version } = await repositories.documents.upload_version(
+        {
+          subject,
+          documentTypeCode,
+          fileName: "documento.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 1000,
+          storagePath: `documentos/prueba/extranjero/${documentTypeCode}.pdf`,
+          sha256,
+          issueDate: get_today_mx(),
+          expiryDate: null,
+        },
+        admin,
+      );
+      await repositories.documents.review_version({ versionId: version.id, result: "APROBADO", reason: null }, reviewerNumber);
+    }
+    expect((await repositories.providerEmployees.get_semaphore(worker.id))?.semaphore).toBe("VERDE");
   });
 });

@@ -62,7 +62,7 @@
 --   text libre -> nvarchar(max); boolean -> bit; jsonb -> nvarchar(max) con
 --   CHECK (ISJSON(col) = 1); timestamptz -> datetimeoffset(3).
 -- Las restricciones UNIQUE llevan nombre explícito estilo PostgreSQL
---   (<tabla>_<columna>_key; excepción: uq_empleados_proveedor_nss/_curp): los repos comparan el texto del error con él.
+--   (<tabla>_<columna>_key; excepción: uq_empleados_proveedor_nss/_curp/_pasaporte): los repos comparan el texto del error con él.
 -- =====================================================================
 
 SET ANSI_NULLS ON;
@@ -387,8 +387,9 @@ CREATE TABLE dbo.empleados_proveedor (
   segundo_nombre          nvarchar(300) NULL,
   apellido_paterno        nvarchar(300) NOT NULL,
   apellido_materno        nvarchar(300) NULL,
-  curp                    nvarchar(450) NOT NULL,
-  nss                     nvarchar(450) NOT NULL,           -- número de seguridad social IMSS
+  curp                    nvarchar(450) NULL,
+  nss                     nvarchar(450) NULL,               -- número de seguridad social IMSS
+  pasaporte               nvarchar(450) NULL,               -- personal extranjero: sustituye a CURP y NSS
   puesto                  nvarchar(450) NOT NULL,
   activo                  bit NOT NULL DEFAULT 1,
   fecha_baja              date NULL,
@@ -396,10 +397,16 @@ CREATE TABLE dbo.empleados_proveedor (
   creado_por              nvarchar(450) NULL,
   actualizado_en          datetimeoffset(3) NOT NULL DEFAULT SYSDATETIMEOFFSET(),
   actualizado_por         nvarchar(450) NULL,
-  CONSTRAINT uq_empleados_proveedor_curp UNIQUE (curp),
-  CONSTRAINT uq_empleados_proveedor_nss UNIQUE (nss),
+  CONSTRAINT ck_empleados_proveedor_identificacion CHECK (
+    (pasaporte IS NULL AND curp IS NOT NULL AND nss IS NOT NULL)
+    OR (pasaporte IS NOT NULL AND curp IS NULL AND nss IS NULL)
+  ),
   CHECK (fecha_baja IS NULL OR activo = 0)
 );
+-- Índices filtrados: un UNIQUE normal de SQL Server solo admite un NULL.
+CREATE UNIQUE INDEX uq_empleados_proveedor_curp ON dbo.empleados_proveedor(curp) WHERE curp IS NOT NULL;
+CREATE UNIQUE INDEX uq_empleados_proveedor_nss ON dbo.empleados_proveedor(nss) WHERE nss IS NOT NULL;
+CREATE UNIQUE INDEX uq_empleados_proveedor_pasaporte ON dbo.empleados_proveedor(pasaporte) WHERE pasaporte IS NOT NULL;
 CREATE INDEX idx_empleados_proveedor_proveedor ON dbo.empleados_proveedor(proveedor_id);
 
 -- Trabajos específicos que el colaborador va a realizar; cada uno exige su DC-3.
@@ -488,8 +495,16 @@ CREATE TABLE dbo.tipos_documento (
   activo                  bit NOT NULL DEFAULT 1,
   -- Solo para documentos de equipo: categoría de tipos_equipo a la que se exige; NULL = a todas (p. ej. el seguro).
   categoria_equipo        nvarchar(10) NULL CHECK (categoria_equipo IN (N'EQUIPO', N'UNIDAD')),
+  -- Solo para documentos de colaborador: NACIONAL (CURP y NSS) o EXTRANJERO (pasaporte); NULL = a todos.
+  origen_colaborador      nvarchar(10) NULL
+    CONSTRAINT ck_tipos_documento_origen_colaborador CHECK (origen_colaborador IN (N'NACIONAL', N'EXTRANJERO')),
+  -- Solo para documentos de la empresa: NACIONAL (RFC) o EXTRANJERO (EIN); NULL = a todas.
+  origen_proveedor        nvarchar(10) NULL
+    CONSTRAINT ck_tipos_documento_origen_proveedor CHECK (origen_proveedor IN (N'NACIONAL', N'EXTRANJERO')),
   CHECK (tipo_trabajo_codigo IS NULL OR (aplica_a = N'EMPLEADO' AND obligatorio = 0)),
-  CHECK (categoria_equipo IS NULL OR aplica_a = N'EQUIPO')
+  CHECK (categoria_equipo IS NULL OR aplica_a = N'EQUIPO'),
+  CONSTRAINT ck_tipos_documento_origen_aplica CHECK (origen_colaborador IS NULL OR aplica_a = N'EMPLEADO'),
+  CONSTRAINT ck_tipos_documento_origen_proveedor_aplica CHECK (origen_proveedor IS NULL OR aplica_a = N'PROVEEDOR')
 );
 
 -- Un "expediente" por sujeto y tipo de documento; las versiones cuelgan de él.
@@ -1036,12 +1051,13 @@ CREATE VIEW dbo.v_documentos_estado AS
 GO
 
 -- Requisitos de cada colaborador activo: los obligatorios + el DC-3 de cada
--- trabajo específico declarado + los documentos del proveedor (persona moral).
+-- trabajo específico declarado (según su origen: alta del IMSS o seguro médico) + los documentos del proveedor (persona moral).
 -- Sin documento => FALTANTE.
 CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
   SELECT ep.id AS empleado_proveedor_id, td.codigo AS tipo_documento_codigo,
          COALESCE(de.estado, N'FALTANTE') AS estado, de.vigente_hasta
     FROM dbo.empleados_proveedor ep
+    JOIN dbo.proveedores p ON p.id = ep.proveedor_id
     JOIN dbo.tipos_documento td
       ON td.aplica_a IN (N'EMPLEADO', N'PROVEEDOR') AND td.activo = 1
      AND (td.obligatorio = 1
@@ -1049,6 +1065,11 @@ CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
                       WHERE t.empleado_proveedor_id = ep.id
                         AND t.retirado_en IS NULL
                         AND t.tipo_trabajo_codigo = td.tipo_trabajo_codigo))
+     AND (td.origen_colaborador IS NULL
+          OR td.origen_colaborador = CASE WHEN ep.pasaporte IS NULL THEN N'NACIONAL' ELSE N'EXTRANJERO' END)
+     -- Un RFC empieza con letra; un EIN, con dígito.
+     AND (td.origen_proveedor IS NULL
+          OR td.origen_proveedor = CASE WHEN p.rfc LIKE N'[0-9]%' THEN N'EXTRANJERO' ELSE N'NACIONAL' END)
     LEFT JOIN dbo.v_documentos_estado de
       ON de.tipo_documento_codigo = td.codigo
      AND ((td.aplica_a = N'EMPLEADO'  AND de.empleado_proveedor_id = ep.id)
@@ -1732,6 +1753,14 @@ INSERT INTO dbo.tipos_documento
   (N'DC3_CALIENTES',  N'DC-3 trabajos calientes',                N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'CALIENTES',  N'contratistas:revisar_documentos'),
   (N'DC3_ALTURAS',    N'DC-3 trabajos en alturas',               N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'ALTURAS',    N'contratistas:revisar_documentos'),
   (N'DC3_CONFINADOS', N'DC-3 espacios confinados',               N'EMPLEADO', N'CERTIFICACION', 0, NULL, N'CONFINADOS', N'contratistas:revisar_documentos');
+
+-- El personal extranjero (con pasaporte) entrega seguro médico en lugar del alta del IMSS.
+INSERT INTO dbo.tipos_documento
+  (codigo, nombre, aplica_a, categoria, obligatorio, vigencia_meses, tipo_trabajo_codigo, permiso_revision, origen_colaborador) VALUES
+  (N'SEGURO_MEDICO', N'Comprobante de seguro médico (vigente)', N'EMPLEADO', N'CERTIFICACION', 1, 12, NULL, N'contratistas:revisar_documentos', N'EXTRANJERO');
+UPDATE dbo.tipos_documento SET origen_colaborador = N'NACIONAL' WHERE codigo = N'IMSS_ALTA';
+-- El pago del IMSS no se exige a proveedores registrados con EIN.
+UPDATE dbo.tipos_documento SET origen_proveedor = N'NACIONAL' WHERE codigo = N'IMSS_PAGO_PROVEEDOR';
 GO
 
 -- Equipos motorizados: los documentos obligatorios dependen de la categoría del tipo de equipo.
