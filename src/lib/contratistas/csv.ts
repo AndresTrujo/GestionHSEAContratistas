@@ -62,6 +62,7 @@ const headerAliases: Record<string, string[]> = {
   maternalSurname: ["apellido_materno", "materno"],
   curp: ["curp"],
   nss: ["nss", "numero_de_seguro_social", "imss"],
+  passport: ["pasaporte", "passport"],
   jobTitle: ["puesto", "cargo"],
   workTypes: ["trabajos", "trabajos_especificos", "trabajos_especiales"],
 };
@@ -76,7 +77,7 @@ export interface ParsedEmployees {
   errorCode: CsvErrorCode | null;
 }
 
-/** Convierte el CSV en altas de colaboradores. Columnas: nombre, segundo_nombre, apellido_paterno, apellido_materno, curp, nss, puesto, trabajos (opcional: CALIENTES, ALTURAS, CONFINADOS separados por espacio, | o ;). */
+/** Convierte el CSV en altas de colaboradores. Columnas: nombre, segundo_nombre, apellido_paterno, apellido_materno, curp, nss, pasaporte (solo personal extranjero, en lugar de curp y nss), puesto, trabajos (opcional: CALIENTES, ALTURAS, CONFINADOS separados por espacio, | o ;). */
 export function parse_employees_csv(text: string): ParsedEmployees {
   const table = parse_csv(text);
   const header = table[0];
@@ -87,11 +88,13 @@ export function parse_employees_csv(text: string): ParsedEmployees {
     columns.findIndex((name) => (headerAliases[field] ?? []).includes(name));
   const indexes = Object.fromEntries(Object.keys(headerAliases).map((field) => [field, find_column(field)]));
 
-  const missing = ["firstName", "paternalSurname", "curp", "nss", "jobTitle"].filter((field) => (indexes[field] ?? -1) < 0);
+  // Con columna de pasaporte, las de CURP y NSS pueden faltar (lista solo de personal extranjero).
+  const identityFields = (indexes.passport ?? -1) >= 0 ? [] : ["curp", "nss"];
+  const missing = ["firstName", "paternalSurname", ...identityFields, "jobTitle"].filter((field) => (indexes[field] ?? -1) < 0);
   if (missing.length > 0) {
     return {
       rows: [],
-      error: "Faltan columnas: el encabezado debe incluir nombre, apellido_paterno, curp, nss y puesto.",
+      error: "Faltan columnas: el encabezado debe incluir nombre, apellido_paterno, puesto y curp con nss (o pasaporte).",
       errorCode: "missing_columns",
     };
   }
@@ -114,8 +117,9 @@ export function parse_employees_csv(text: string): ParsedEmployees {
       middleName: cell(row, "middleName") || null,
       paternalSurname: cell(row, "paternalSurname"),
       maternalSurname: cell(row, "maternalSurname") || null,
-      curp: cell(row, "curp"),
-      nss: cell(row, "nss"),
+      curp: cell(row, "curp") || null,
+      nss: cell(row, "nss") || null,
+      passport: cell(row, "passport") || null,
       jobTitle: cell(row, "jobTitle"),
       // Un trabajo desconocido se deja pasar tal cual para que el alta lo rechace con su mensaje.
       workTypes: workTypes as WorkTypeCode[],

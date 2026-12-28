@@ -56,10 +56,12 @@ export interface ProviderEmployee extends AuditMetadata {
   middleName: string | null;
   paternalSurname: string;
   maternalSurname: string | null;
-  /** Huella (HMAC) de la CURP, no el valor: ver lib/data/huella_pii.ts. */
-  curp: string;
-  /** Huella (HMAC) del NSS, no el valor. */
-  nss: string;
+  /** Huella (HMAC) de la CURP, no el valor: ver lib/data/huella_pii.ts. Null en personal extranjero. */
+  curp: string | null;
+  /** Huella (HMAC) del NSS, no el valor. Null en personal extranjero. */
+  nss: string | null;
+  /** Huella (HMAC) del pasaporte, no el valor. Solo personal extranjero: sustituye a la CURP y al NSS. */
+  passport: string | null;
   jobTitle: string;
   active: boolean;
   terminationDate: string | null;
@@ -291,8 +293,10 @@ export interface NewProviderEmployeeInput {
   middleName: string | null;
   paternalSurname: string;
   maternalSurname: string | null;
-  curp: string;
-  nss: string;
+  /** Se captura CURP y NSS, o solo el pasaporte si es personal extranjero (nunca ambos). */
+  curp: string | null;
+  nss: string | null;
+  passport?: string | null;
   jobTitle: string;
   workTypes?: WorkTypeCode[];
 }
