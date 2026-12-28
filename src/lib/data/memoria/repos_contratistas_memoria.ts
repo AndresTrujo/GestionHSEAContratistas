@@ -3,7 +3,9 @@ import {
   documentTypes,
   find_document_type,
   is_work_type_code,
+  list_required_employee_documents,
   list_required_equipment_documents,
+  list_required_provider_documents,
   maxDocumentFileBytes,
   type DocumentTypeDefinition,
   type WorkTypeCode,
@@ -61,9 +63,9 @@ import {
 } from "../semaforo";
 import {
   assert_valid_date,
-  curpPattern,
   emailPattern,
-  nssPattern,
+  get_provider_origin,
+  normalize_employee_identity,
   normalize_tax_id,
   optional_text,
   require_text,
@@ -149,15 +151,21 @@ function list_required_types(store: ContractorStore, subject: DocumentSubject): 
     return list_required_equipment_documents(category);
   }
   if (subject.kind === "PROVEEDOR") {
-    return documentTypes.filter((type) => type.appliesTo === "PROVEEDOR" && type.mandatory);
+    const provider = store.providers.find((p) => p.id === subject.providerId);
+    return list_required_provider_documents(get_provider_origin(provider?.taxId ?? ""));
   }
   const employee = store.employees.find((e) => e.id === subject.providerEmployeeId);
   const declared: WorkTypeCode[] = employee?.workTypes ?? [];
-  return documentTypes.filter(
-    (type) =>
-      type.appliesTo === "EMPLEADO_PROVEEDOR" &&
-      (type.mandatory || (type.workTypeCode !== null && declared.includes(type.workTypeCode))),
-  );
+  return [
+    ...list_required_employee_documents(employee?.passport ? "EXTRANJERO" : "NACIONAL"),
+    ...documentTypes.filter(
+      (type) =>
+        type.appliesTo === "EMPLEADO_PROVEEDOR" &&
+        !type.mandatory &&
+        type.workTypeCode !== null &&
+        declared.includes(type.workTypeCode),
+    ),
+  ];
 }
 
 function evaluate_requirement(
@@ -343,14 +351,15 @@ export function create_contractor_repositories(
     input: NewProviderEmployeeInput,
     actor: ActorIdentity,
   ): Promise<ProviderEmployee> {
-    const curp = require_text(input.curp, "La CURP").toUpperCase();
-    const nss = require_text(input.nss, "El NSS").replace(/\s+/g, "");
-    if (!curpPattern.test(curp)) throw new ValidationError("La CURP no tiene un formato válido");
-    if (!nssPattern.test(nss)) throw new ValidationError("El NSS debe tener 11 dígitos");
-    const curpHash = hash_pii("curp", curp);
-    const nssHash = hash_pii("nss", nss);
-    if (store.employees.some((e) => e.curp === curpHash)) throw new ValidationError("Ya existe un colaborador con esa CURP");
-    if (store.employees.some((e) => e.nss === nssHash)) throw new ValidationError("Ya existe un colaborador con ese NSS");
+    const identity = normalize_employee_identity(input);
+    const curpHash = identity.curp && hash_pii("curp", identity.curp);
+    const nssHash = identity.nss && hash_pii("nss", identity.nss);
+    const passportHash = identity.passport && hash_pii("pasaporte", identity.passport);
+    if (curpHash && store.employees.some((e) => e.curp === curpHash)) throw new ValidationError("Ya existe un colaborador con esa CURP");
+    if (nssHash && store.employees.some((e) => e.nss === nssHash)) throw new ValidationError("Ya existe un colaborador con ese NSS");
+    if (passportHash && store.employees.some((e) => e.passport === passportHash)) {
+      throw new ValidationError("Ya existe un colaborador con ese pasaporte");
+    }
 
     const now = new Date().toISOString();
     const actorId = get_signer_actor_id(actor);
@@ -363,6 +372,7 @@ export function create_contractor_repositories(
       maternalSurname: optional_text(input.maternalSurname),
       curp: curpHash,
       nss: nssHash,
+      passport: passportHash,
       jobTitle: require_text(input.jobTitle, "El puesto"),
       active: true,
       terminationDate: null,
@@ -376,6 +386,7 @@ export function create_contractor_repositories(
     await append_audit(to_audit_actor(actor), "crear", "empleados_proveedor", String(employee.id), {
       providerId,
       workTypes: employee.workTypes.join(","),
+      identification: identity.passport ? "PASAPORTE" : "CURP_NSS",
     });
     return employee;
   }

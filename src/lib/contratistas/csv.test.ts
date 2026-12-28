@@ -26,6 +26,12 @@ describe("parse_employees_csv", () => {
     });
   });
 
+  it("acepta una lista de personal extranjero con pasaporte y sin CURP ni NSS", () => {
+    const parsed = parse_employees_csv("nombre,apellido_paterno,pasaporte,puesto\nJohn,Smith,A12345678,Welder");
+    expect(parsed.error).toBeNull();
+    expect(parsed.rows[0]).toMatchObject({ curp: null, nss: null, passport: "A12345678" });
+  });
+
   it("rechaza un archivo al que le faltan columnas obligatorias", () => {
     const parsed = parse_employees_csv("nombre,puesto\nJuan,Soldador");
     expect(parsed.rows).toHaveLength(0);
