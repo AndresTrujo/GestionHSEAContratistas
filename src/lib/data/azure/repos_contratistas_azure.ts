@@ -4,6 +4,7 @@ import {
   is_work_type_code,
   list_required_employee_documents,
   list_required_equipment_documents,
+  list_required_provider_documents,
   maxDocumentFileBytes,
   type DocumentTypeDefinition,
   type DocumentTypeCode,
@@ -57,6 +58,7 @@ import type { DataRepositories } from "../repositorios";
 import {
   assert_valid_date,
   emailPattern,
+  get_provider_origin,
   normalize_employee_identity,
   normalize_tax_id,
   optional_text,
@@ -589,10 +591,15 @@ async function list_requirements_db(db: Queryable, subject: DocumentSubject): Pr
   const { rows } = await db.query<RequirementRow>(
     `SELECT td.codigo AS tipo_documento_codigo, COALESCE(de.estado, 'FALTANTE') AS estado,
             de.vigente_hasta, de.documento_id, de.version_id
-       FROM tipos_documento td
+       FROM proveedores p
+       JOIN tipos_documento td
+         ON td.aplica_a = 'PROVEEDOR' AND td.activo = 1 AND td.obligatorio = 1
+        -- Un RFC empieza con letra; un EIN, con dígito.
+        AND (td.origen_proveedor IS NULL
+             OR td.origen_proveedor = CASE WHEN p.rfc LIKE '[0-9]%' THEN 'EXTRANJERO' ELSE 'NACIONAL' END)
        LEFT JOIN v_documentos_estado de
-         ON de.proveedor_id = $1 AND de.tipo_documento_codigo = td.codigo
-      WHERE td.aplica_a = 'PROVEEDOR' AND td.activo = 1 AND td.obligatorio = 1
+         ON de.proveedor_id = p.id AND de.tipo_documento_codigo = td.codigo
+      WHERE p.id = $1
       ORDER BY td.codigo`,
     [subject.providerId],
   );
@@ -726,7 +733,11 @@ async function is_type_required_db(
     const category = find_equipment_type(rows[0]?.tipo_equipo ?? "")?.category ?? null;
     return list_required_equipment_documents(category).some((item) => item.code === type.code);
   }
-  if (subject.kind === "PROVEEDOR") return type.appliesTo === "PROVEEDOR" && type.mandatory;
+  if (subject.kind === "PROVEEDOR") {
+    const { rows } = await db.query<{ rfc: string }>(`SELECT rfc FROM proveedores WHERE id = $1`, [subject.providerId]);
+    const origin = get_provider_origin(rows[0]?.rfc ?? "");
+    return list_required_provider_documents(origin).some((item) => item.code === type.code);
+  }
   if (type.mandatory) {
     const { rows } = await db.query<{ pasaporte: string | null }>(
       `SELECT pasaporte FROM empleados_proveedor WHERE id = $1`,

@@ -181,4 +181,43 @@ describe("personal extranjero", () => {
       repositories.providerEmployees.add_employee(providerId, { ...foreigner, passport: "A1234-5678" }, actor),
     ).rejects.toThrow("Ya existe un colaborador con ese pasaporte");
   });
+
+  it("un proveedor con EIN no debe el pago del IMSS, y su personal llega a verde sin él", async () => {
+    const provider = await repositories.providers.register_provider({
+      name: "Foreign Provider LLC",
+      taxId: "12-3456789",
+      imssEmployerRegistration: null,
+      contactEmail: "contact@example.com",
+      phone: null,
+      contractorTypes: ["MANTENIMIENTO"],
+      contactFirstName: "Jane",
+      contactPaternalSurname: "Doe",
+      contactMaternalSurname: null,
+    });
+    await repositories.providers.set_provider_status(provider.id, "ACTIVO", null, firstAdminEmployeeNumber);
+    expect(await repositories.documents.list_requirements({ kind: "PROVEEDOR", providerId: provider.id })).toEqual([]);
+    const national = await repositories.documents.list_requirements({ kind: "PROVEEDOR", providerId });
+    expect(national.map((item) => item.documentTypeCode)).toContain("IMSS_PAGO_PROVEEDOR");
+
+    const worker = await repositories.providerEmployees.add_employee(provider.id, { ...foreigner, passport: "C1112223" }, admin);
+    const subject = { kind: "EMPLEADO_PROVEEDOR" as const, providerEmployeeId: worker.id };
+    for (const documentTypeCode of ["SEGURO_MEDICO", "EXAMEN_MEDICO", "INDUCCION"] as const) {
+      const { version } = await repositories.documents.upload_version(
+        {
+          subject,
+          documentTypeCode,
+          fileName: "documento.pdf",
+          mimeType: "application/pdf",
+          sizeBytes: 1000,
+          storagePath: `documentos/prueba/extranjero/${documentTypeCode}.pdf`,
+          sha256,
+          issueDate: get_today_mx(),
+          expiryDate: null,
+        },
+        admin,
+      );
+      await repositories.documents.review_version({ versionId: version.id, result: "APROBADO", reason: null }, reviewerNumber);
+    }
+    expect((await repositories.providerEmployees.get_semaphore(worker.id))?.semaphore).toBe("VERDE");
+  });
 });

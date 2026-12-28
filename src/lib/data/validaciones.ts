@@ -1,3 +1,4 @@
+import type { ProviderOrigin } from "@/config/documentos_contratista";
 import { ValidationError } from "./errores";
 
 /** Validaciones de formato compartidas por las implementaciones de datos (memoria y Azure SQL). */
@@ -28,6 +29,11 @@ export function normalize_tax_id(value: string | null | undefined): string {
   if (ein) return `${ein[1]}-${ein[2]}`;
   if (!taxIdPattern.test(taxId)) throw new ValidationError("El RFC o EIN no tiene un formato válido");
   return taxId;
+}
+
+/** Un proveedor registrado con EIN es extranjero; con RFC, nacional. */
+export function get_provider_origin(taxId: string): ProviderOrigin {
+  return einPattern.test(taxId) ? "EXTRANJERO" : "NACIONAL";
 }
 
 export type EmployeeIdentity =

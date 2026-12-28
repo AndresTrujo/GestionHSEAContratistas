@@ -498,9 +498,13 @@ CREATE TABLE dbo.tipos_documento (
   -- Solo para documentos de colaborador: NACIONAL (CURP y NSS) o EXTRANJERO (pasaporte); NULL = a todos.
   origen_colaborador      nvarchar(10) NULL
     CONSTRAINT ck_tipos_documento_origen_colaborador CHECK (origen_colaborador IN (N'NACIONAL', N'EXTRANJERO')),
+  -- Solo para documentos de la empresa: NACIONAL (RFC) o EXTRANJERO (EIN); NULL = a todas.
+  origen_proveedor        nvarchar(10) NULL
+    CONSTRAINT ck_tipos_documento_origen_proveedor CHECK (origen_proveedor IN (N'NACIONAL', N'EXTRANJERO')),
   CHECK (tipo_trabajo_codigo IS NULL OR (aplica_a = N'EMPLEADO' AND obligatorio = 0)),
   CHECK (categoria_equipo IS NULL OR aplica_a = N'EQUIPO'),
-  CONSTRAINT ck_tipos_documento_origen_aplica CHECK (origen_colaborador IS NULL OR aplica_a = N'EMPLEADO')
+  CONSTRAINT ck_tipos_documento_origen_aplica CHECK (origen_colaborador IS NULL OR aplica_a = N'EMPLEADO'),
+  CONSTRAINT ck_tipos_documento_origen_proveedor_aplica CHECK (origen_proveedor IS NULL OR aplica_a = N'PROVEEDOR')
 );
 
 -- Un "expediente" por sujeto y tipo de documento; las versiones cuelgan de él.
@@ -1053,6 +1057,7 @@ CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
   SELECT ep.id AS empleado_proveedor_id, td.codigo AS tipo_documento_codigo,
          COALESCE(de.estado, N'FALTANTE') AS estado, de.vigente_hasta
     FROM dbo.empleados_proveedor ep
+    JOIN dbo.proveedores p ON p.id = ep.proveedor_id
     JOIN dbo.tipos_documento td
       ON td.aplica_a IN (N'EMPLEADO', N'PROVEEDOR') AND td.activo = 1
      AND (td.obligatorio = 1
@@ -1062,6 +1067,9 @@ CREATE VIEW dbo.v_requisitos_empleado_proveedor AS
                         AND t.tipo_trabajo_codigo = td.tipo_trabajo_codigo))
      AND (td.origen_colaborador IS NULL
           OR td.origen_colaborador = CASE WHEN ep.pasaporte IS NULL THEN N'NACIONAL' ELSE N'EXTRANJERO' END)
+     -- Un RFC empieza con letra; un EIN, con dígito.
+     AND (td.origen_proveedor IS NULL
+          OR td.origen_proveedor = CASE WHEN p.rfc LIKE N'[0-9]%' THEN N'EXTRANJERO' ELSE N'NACIONAL' END)
     LEFT JOIN dbo.v_documentos_estado de
       ON de.tipo_documento_codigo = td.codigo
      AND ((td.aplica_a = N'EMPLEADO'  AND de.empleado_proveedor_id = ep.id)
@@ -1751,6 +1759,8 @@ INSERT INTO dbo.tipos_documento
   (codigo, nombre, aplica_a, categoria, obligatorio, vigencia_meses, tipo_trabajo_codigo, permiso_revision, origen_colaborador) VALUES
   (N'SEGURO_MEDICO', N'Comprobante de seguro médico (vigente)', N'EMPLEADO', N'CERTIFICACION', 1, 12, NULL, N'contratistas:revisar_documentos', N'EXTRANJERO');
 UPDATE dbo.tipos_documento SET origen_colaborador = N'NACIONAL' WHERE codigo = N'IMSS_ALTA';
+-- El pago del IMSS no se exige a proveedores registrados con EIN.
+UPDATE dbo.tipos_documento SET origen_proveedor = N'NACIONAL' WHERE codigo = N'IMSS_PAGO_PROVEEDOR';
 GO
 
 -- Equipos motorizados: los documentos obligatorios dependen de la categoría del tipo de equipo.

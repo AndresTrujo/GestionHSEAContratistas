@@ -5,6 +5,7 @@ import {
   is_work_type_code,
   list_required_employee_documents,
   list_required_equipment_documents,
+  list_required_provider_documents,
   maxDocumentFileBytes,
   type DocumentTypeDefinition,
   type WorkTypeCode,
@@ -63,6 +64,7 @@ import {
 import {
   assert_valid_date,
   emailPattern,
+  get_provider_origin,
   normalize_employee_identity,
   normalize_tax_id,
   optional_text,
@@ -149,7 +151,8 @@ function list_required_types(store: ContractorStore, subject: DocumentSubject): 
     return list_required_equipment_documents(category);
   }
   if (subject.kind === "PROVEEDOR") {
-    return documentTypes.filter((type) => type.appliesTo === "PROVEEDOR" && type.mandatory);
+    const provider = store.providers.find((p) => p.id === subject.providerId);
+    return list_required_provider_documents(get_provider_origin(provider?.taxId ?? ""));
   }
   const employee = store.employees.find((e) => e.id === subject.providerEmployeeId);
   const declared: WorkTypeCode[] = employee?.workTypes ?? [];

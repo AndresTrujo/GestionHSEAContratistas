@@ -93,7 +93,7 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
     providerRequirements.flatMap((requirement) => (requirement.documentId ? [requirement.documentId] : [])),
   );
   const providerApproved = providerRequirements.filter((item) => item.status === "APROBADO").length;
-  const providerAllApproved = providerRequirements.length > 0 && providerApproved === providerRequirements.length;
+  const providerAllApproved = providerApproved === providerRequirements.length;
 
   // Filas con su nombre, semáforo y pendientes; los conteos salen de todo el personal, el listado respeta el filtro.
   const rows = staff.map((member) => {
@@ -179,12 +179,13 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
         </p>
       )}
 
-      <DisclosureCard
-        title={t("contractors.staff.providerDocsTitle")}
-        description={t("contractors.staff.providerDocsDescription")}
-        defaultOpen={!providerAllApproved}
-        badge={
-          providerRequirements.length > 0 ? (
+      {/* Un proveedor extranjero (EIN) puede no tener documentos de empresa que entregar. */}
+      {providerRequirements.length > 0 && (
+        <DisclosureCard
+          title={t("contractors.staff.providerDocsTitle")}
+          description={t("contractors.staff.providerDocsDescription")}
+          defaultOpen={!providerAllApproved}
+          badge={
             <span
               className={`rounded-full px-2.5 py-0.5 text-xs font-bold ring-1 ring-inset ${
                 providerAllApproved ? "bg-green-50 text-green-900 ring-brand-green" : "bg-yellow-50 text-yellow-900 ring-yellow-400"
@@ -192,20 +193,20 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
             >
               {t("contractors.staff.approvedBadge", { approved: providerApproved, total: providerRequirements.length })}
             </span>
-          ) : undefined
-        }
-      >
-        <DocumentPanel
-          subject={providerSubject}
-          requirements={providerRequirements}
-          history={providerHistory}
-          canUpload={canManage}
-          canDeleteFile={canManage}
-          canRevoke={session.kind === "EMPLEADO" && canManage}
-          reviewerPermissions={session.kind === "EMPLEADO" ? session.permissions : []}
-          returnPath={basePath}
-        />
-      </DisclosureCard>
+          }
+        >
+          <DocumentPanel
+            subject={providerSubject}
+            requirements={providerRequirements}
+            history={providerHistory}
+            canUpload={canManage}
+            canDeleteFile={canManage}
+            canRevoke={session.kind === "EMPLEADO" && canManage}
+            reviewerPermissions={session.kind === "EMPLEADO" ? session.permissions : []}
+            returnPath={basePath}
+          />
+        </DisclosureCard>
+      )}
 
       <section aria-labelledby="titulo-personal" className="mb-6">
         <h2 id="titulo-personal" className="sr-only">
