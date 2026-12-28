@@ -266,7 +266,7 @@ export interface ProviderEmployeeRepository {
   ): Promise<ProviderEmployee>;
   /**
    * Revierte una baja (p. ej. hecha por error): vuelve a activarlo y limpia su fecha de baja. Exige motivo y ser
-   * empleado TFS con `contratistas:gestionar`; el proveedor no puede reactivar.
+   * empleado TFS con `contratistas:gestionar` o administrador del mismo proveedor.
    */
   reactivate_employee(
     employeeId: number,

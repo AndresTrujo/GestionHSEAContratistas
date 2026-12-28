@@ -18,7 +18,11 @@ import { DisclosureCard } from "@/components/ui/DisclosureCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { workTypes } from "@/config/documentos_contratista";
 import type { ProviderStatus, Semaphore } from "@/domain/contratistas";
-import { add_provider_employee_action, import_provider_employees_action } from "@/lib/contratistas/acciones";
+import {
+  add_provider_employee_action,
+  import_provider_employees_action,
+  reactivate_provider_employee_action,
+} from "@/lib/contratistas/acciones";
 import { get_work_type_label } from "@/lib/contratistas/textos";
 import { can_manage_provider, can_register_employees, require_provider_access } from "@/lib/auth/guardas";
 import { get_repositories } from "@/lib/data/proveedor_datos";
@@ -64,7 +68,8 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   const search = read_param(query, "q");
   const rawFilter = read_param(query, "semaforo");
   const semaphoreFilter = semaphoreFilters.find((item) => item === rawFilter) ?? null;
-  // Los dados de baja solo los consulta el personal TFS (p. ej. para revertir una baja hecha por error).
+  // El personal TFS ve las bajas dentro del listado; el administrador del proveedor, en su propio apartado.
+  const isProviderAdmin = session.kind === "USUARIO_PROVEEDOR";
   const showInactive = session.kind === "EMPLEADO" && read_param(query, "bajas") === "1";
 
   const repositories = get_repositories();
@@ -72,13 +77,19 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
   if (!provider) notFound();
 
   const [allStaff, semaphores, hiddenEmployeeIds] = await Promise.all([
-    repositories.providerEmployees.list_employees(providerId, { includeInactive: showInactive }),
+    repositories.providerEmployees.list_employees(providerId, { includeInactive: showInactive || isProviderAdmin }),
     repositories.providerEmployees.list_semaphores(providerId),
     repositories.providerUsers.list_employee_ids_with_inactive_account(providerId),
   ]);
   // Quien tiene su cuenta eliminada (inactiva) deja de aparecer en el listado de personal (salvo en la vista de bajas).
   const hiddenIds = new Set(hiddenEmployeeIds);
-  const staff = allStaff.filter((member) => !hiddenIds.has(member.id) || (showInactive && !member.active));
+  const staff = allStaff.filter((member) => (member.active ? !hiddenIds.has(member.id) : showInactive));
+  // Bajas del apartado del proveedor, de la más reciente a la más antigua.
+  const deactivatedStaff = isProviderAdmin
+    ? allStaff
+        .filter((member) => !member.active)
+        .sort((a, b) => (b.terminationDate ?? "").localeCompare(a.terminationDate ?? ""))
+    : [];
   const semaphoreByEmployee = new Map(
     semaphores.flatMap((item) => (item.subject.kind === "EMPLEADO_PROVEEDOR" ? [[item.subject.providerEmployeeId, item] as const] : [])),
   );
@@ -356,6 +367,58 @@ export default async function ProviderStaffPage({ params, searchParams }: Provid
           </>
         )}
       </section>
+
+      {isProviderAdmin && (
+        <DisclosureCard
+          title={t("contractors.staff.deactivatedTitle")}
+          description={t("contractors.staff.deactivatedDescription")}
+          badge={
+            <span className="rounded-full bg-neutral-light/40 px-2.5 py-0.5 text-xs font-bold">{deactivatedStaff.length}</span>
+          }
+        >
+          {deactivatedStaff.length === 0 ? (
+            <p className="text-sm text-neutral-dark">{t("contractors.staff.deactivatedEmpty")}</p>
+          ) : (
+            <ul className="divide-y divide-neutral-light">
+              {deactivatedStaff.map((member) => {
+                const name = [member.firstName, member.middleName, member.paternalSurname, member.maternalSurname].filter(Boolean).join(" ");
+                return (
+                  <li key={member.id} className="grid gap-3 py-4 first:pt-0 last:pb-0 md:grid-cols-2">
+                    <div>
+                      <p className="font-bold">{name}</p>
+                      <p className="text-sm text-neutral-dark">{member.jobTitle}</p>
+                      {member.terminationDate && (
+                        <p className="text-xs text-neutral-dark">
+                          {t("contractors.staff.deactivatedOn", { date: member.terminationDate })}
+                        </p>
+                      )}
+                    </div>
+                    {hiddenIds.has(member.id) ? (
+                      <p className="text-sm text-neutral-dark">{t("contractors.staff.inactiveAccountRemoved")}</p>
+                    ) : (
+                      <AdminForm
+                        action={reactivate_provider_employee_action}
+                        submitLabel={t("contractors.employee.reactivate")}
+                        variant="secondary"
+                      >
+                        <input type="hidden" name="providerId" value={providerId} />
+                        <input type="hidden" name="employeeId" value={member.id} />
+                        <input
+                          name="reason"
+                          aria-label={t("contractors.staff.reactivateReason", { name })}
+                          placeholder={t("contractors.common.reasonRequired")}
+                          required
+                          className={inputClass}
+                        />
+                      </AdminForm>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </DisclosureCard>
+      )}
 
       {canRegister && (
         <>

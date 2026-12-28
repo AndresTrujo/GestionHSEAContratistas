@@ -1280,11 +1280,9 @@ export function create_contractor_repositories_azure(): ContractorRepositories {
         });
       },
       async reactivate_employee(employeeId, reason, actor) {
-        // Solo personal TFS: el proveedor da de baja, pero revertirla es decisión de HSEA.
-        if (actor.kind !== "EMPLEADO") throw new AccessDeniedError("ser empleado TFS con permiso para gestionar contratistas");
         return with_transaction(async (db) => {
           const employee = await get_employee_or_throw(db, employeeId);
-          await authorize_provider_db(db, actor, employee.providerId);
+          await authorize_provider_db(db, actor, employee.providerId, { requireAdmin: true });
           const motive = require_text(reason, "El motivo");
           if (employee.active) throw new ValidationError("El colaborador ya está activo");
 
