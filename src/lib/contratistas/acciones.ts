@@ -12,7 +12,7 @@ import { contractorTypes, type ContractorTypeCode } from "@/config/tipos_contrat
 import type { ActorIdentity } from "@/domain/acceso";
 import type { DocumentSubject, ProviderEmployee, ReviewResult } from "@/domain/contratistas";
 import type { ActionState } from "@/lib/administracion/estado";
-import { can_register_employees } from "@/lib/auth/guardas";
+import { can_manage_provider, can_register_employees } from "@/lib/auth/guardas";
 import { get_session, type Session } from "@/lib/auth/sesion";
 import { AccessDeniedError, is_expected_error, ValidationError } from "@/lib/data/errores";
 import { get_repositories } from "@/lib/data/proveedor_datos";
@@ -207,20 +207,28 @@ export async function deactivate_provider_employee_action(_previous: ActionState
   });
 }
 
-/** Revierte la baja de un colaborador. Solo empleados TFS con `contratistas:gestionar` (el repositorio lo valida de nuevo). */
+/**
+ * Revierte la baja de un colaborador: el administrador de su proveedor o empleados TFS con `contratistas:gestionar`
+ * (el repositorio lo valida de nuevo).
+ */
 export async function reactivate_provider_employee_action(_previous: ActionState, formData: FormData): Promise<ActionState> {
   const providerId = read_id(formData, "providerId");
   const employeeId = read_id(formData, "employeeId");
   return run_action(
     [`/contratistas/${providerId}/personal`, `/contratistas/${providerId}/personal/${employeeId}/documentos`],
     async (session, actor) => {
-      if (session.kind !== "EMPLEADO" || !session.permissions.includes("contratistas:gestionar")) {
-        throw new AccessDeniedError("ser empleado TFS con permiso para gestionar contratistas");
+      if (!can_manage_provider(session, providerId)) {
+        throw new AccessDeniedError("ser administrador del proveedor o empleado TFS con permiso para gestionar contratistas");
       }
       const employee = await get_repositories().providerEmployees.get_employee(employeeId);
       // El colaborador debe pertenecer al proveedor de la ficha (las rutas a revalidar salen de él).
       const t = await get_translator();
       if (!employee || employee.providerId !== providerId) throw new ValidationError(t("contractors.actions.invalidRequest"));
+      if (session.kind === "USUARIO_PROVEEDOR") {
+        // Con la cuenta eliminada seguiría oculto en el listado aunque se reactive; la cuenta solo la recupera HSEA.
+        const hiddenIds = await get_repositories().providerUsers.list_employee_ids_with_inactive_account(providerId);
+        if (hiddenIds.includes(employeeId)) throw new ValidationError(t("contractors.staff.inactiveAccountRemoved"));
+      }
       await get_repositories().providerEmployees.reactivate_employee(employeeId, read_text(formData, "reason"), actor);
       return t("contractors.actions.employeeReactivated");
     },

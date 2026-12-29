@@ -74,8 +74,6 @@ export default async function EmployeeDocumentsPage({ params }: EmployeeDocument
   const photo = await repositories.providerEmployees.get_current_photo(employeeId);
   const canGenerateAccess = semaphore?.semaphore === "VERDE" && photo !== null;
   const canManage = can_manage_provider(session, providerId);
-  // Revertir una baja es solo de HSEA (empleado TFS con `contratistas:gestionar`), no del proveedor.
-  const canReactivate = session.kind === "EMPLEADO" && session.permissions.includes("contratistas:gestionar");
   // El propio colaborador (cuenta de proveedor no administradora vinculada a su registro) puede subir su foto.
   const isOwnRecord = session.kind === "USUARIO_PROVEEDOR" && session.providerEmployeeId === employeeId;
   const pagePath = `/contratistas/${providerId}/personal/${employeeId}/documentos`;
@@ -249,7 +247,7 @@ export default async function EmployeeDocumentsPage({ params }: EmployeeDocument
         </div>
       )}
 
-      {!employee.active && canReactivate && (
+      {!employee.active && canManage && (
         <DisclosureCard
           title={t("contractors.employee.reactivate")}
           description={
